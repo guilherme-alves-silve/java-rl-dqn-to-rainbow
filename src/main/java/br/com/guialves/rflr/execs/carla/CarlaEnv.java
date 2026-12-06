@@ -326,7 +326,7 @@ public class CarlaEnv implements IEnv {
      *
      * <p>A negative distance means that the camera photographed the world
      * <b>before</b> the control of the step was applied, which is the
-     * standard behaviour of the CARLA sensors: they capture the world state
+     * standard behavior of the CARLA sensors: they capture the world state
      * at the beginning of the frame.</p>
      *
      * @return the frame distance, or {@code -1} when no frame was read yet
@@ -424,11 +424,13 @@ public class CarlaEnv implements IEnv {
         Collections.shuffle(points, random);
         for (var spawnPoint : points) {
             var spawned = world.trySpawnVehicle(blueprint, spawnPoint);
-            if (null != spawned) {
+            if (spawned != null) {
                 return spawned;
             }
+
             log.warn("The spawn point {} is occupied, trying the next one", spawnPoint.location());
         }
+
         throw new IllegalStateException("Could not spawn the vehicle: every spawn point of the map is occupied!");
     }
 

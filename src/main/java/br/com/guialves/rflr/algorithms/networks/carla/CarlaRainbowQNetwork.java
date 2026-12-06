@@ -48,26 +48,6 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
 @Slf4j
 public class CarlaRainbowQNetwork implements IRainbowQNetwork {
 
-    /**
-     * The prefix of the name of the manager of the network.
-     *
-     * <p>The manager tree of a run is inspected by the memory leak tests, and
-     * the network is found there by this prefix: the clone of the network is
-     * prefixed with {@code clone-}.</p>
-     */
-    public static final String NAME_PREFIX = "CarlaRainbowQNetwork-";
-
-    /**
-     * The number of parameters (NDArrays) of the network.
-     *
-     * <p>They are the parameters of the three branches of the feature extractor
-     * (24: 10 of the image branch, 10 of the lidar branch and 4 of the sensor
-     * branch), the 4 parameters of each noisy head (the value head and the
-     * advantage head) and the support of the atoms of the categorical
-     * distribution.</p>
-     */
-    public static final int PARAMETERS = 33;
-
     private boolean training;
     private final NDManager subManager;
     private final int actions;

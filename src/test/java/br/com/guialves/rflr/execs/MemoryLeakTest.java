@@ -148,7 +148,7 @@ class MemoryLeakTest {
      * CarlaRainbowQNetwork has 24 parameters of the three branches of the feature
      * extractor, 4 parameters of each noisy head and the support of the atoms.
      */
-    private static final int CARLA_RAINBOW_DQN_NET_PARAMS = CarlaRainbowQNetwork.PARAMETERS;
+    private static final int CARLA_RAINBOW_DQN_NET_PARAMS = 33;
 
     /** The n-step of the replay buffer of the CARLA agent. */
     private static final int CARLA_N_STEP = 3;
@@ -324,10 +324,7 @@ class MemoryLeakTest {
         System.setProperty("agent.framesLimit", "1000");
         System.setProperty("agent.bufferCapacity", "128");
 
-        // The buffer of the CARLA agent is the same n-step prioritized buffer of
-        // the other Rainbow agents: it owns the experiences (2 NDArrays each)
-        // and the window of the n-step (one experience per environment).
-        var spec = new AgentSpec("CarlaRainbowDQN", CarlaRainbowQNetwork.NAME_PREFIX,
+        var spec = new AgentSpec("CarlaRainbowDQN", "CarlaRainbowQNetwork-",
                 CARLA_RAINBOW_DQN_NET_PARAMS,
                 List.of("NStepPrioritizedReplayBuffer-"),
                 1,
