@@ -193,12 +193,13 @@ public class CarlaEnv implements IEnv {
         steps++;
 
         var collision = collisionSensor != null && collisionSensor.pollEvent(0) != null;
+        var offRoad = offRoad();
         var state = observe(sub);
-        var reward = computeReward(collision);
+        var reward = computeReward(collision, offRoad);
         var info = getEnvInfo();
         info.put("collision", collision);
 
-        boolean term = collision || offRoad();
+        boolean term = collision || offRoad;
         boolean trunc = steps >= config.maxSteps();
         if (term) {
             info.put("terminal_reason", collision ? "collision" : "off-road");
@@ -281,9 +282,11 @@ public class CarlaEnv implements IEnv {
      * driving above the speed limit and for colliding.</p>
      *
      * @param collision whether the vehicle collided during the step
+     * @param offRoad whether the vehicle is off-road
      * @return the reward of the step
      */
-    private double computeReward(boolean collision) {
+    private double computeReward(boolean collision,
+                                 boolean offRoad) {
         var location = vehicle.getLocation();
         var rotation = vehicle.getTransform().rotation();
         double yaw = Math.toRadians(rotation.yaw());
@@ -301,6 +304,10 @@ public class CarlaEnv implements IEnv {
 
         if (collision) {
             reward -= config.collisionPenalty();
+        }
+
+        if (offRoad) {
+            reward -= config.offRoadPenalty();
         }
 
         return reward;

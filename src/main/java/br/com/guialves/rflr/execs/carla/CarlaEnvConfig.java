@@ -24,6 +24,7 @@ import br.com.guialves.rflr.algorithms.buffer.carla.CarlaStateSpec;
  * @param speedLimit       the speed above which the penalty applies, in km/h
  * @param speedPenalty     the penalty per km/h above the speed limit
  * @param collisionPenalty the penalty of a collision
+ * @param offRoadPenalty   the penalty being off-road
  * @param progressReward   the reward per meter of progress along the heading
  */
 public record CarlaEnvConfig(String host,
@@ -41,7 +42,10 @@ public record CarlaEnvConfig(String host,
                              float speedLimit,
                              float speedPenalty,
                              float collisionPenalty,
-                             float progressReward) {
+                             float offRoadPenalty,
+                             float progressReward,
+                             int actorsVehicles,
+                             int actorsWalkers) {
 
     public CarlaEnvConfig {
         if (host == null || host.isBlank()) {
@@ -97,7 +101,10 @@ public record CarlaEnvConfig(String host,
                 0.05f,
                 80f,
                 0.05f,
-                5f,
-                1f);
+                50f,
+                50f,
+                1f,
+                10,
+                10);
     }
 }

@@ -91,11 +91,11 @@ public class CarlaRainbowDQNMain {
                 .batchSize(getIntProp("agent.batchSize", "64"))
                 .nStep(3)
                 .atoms(51)
-                .vMin(-100.0f)
-                .vMax(+100.0f)
+                .vMin(-110.0f)
+                .vMax(+110.0f)
                 .duelingType(DuelingType.valueOf(getProperty("agent.duelingType", "MEAN")))
-                .framesLimit(getIntProp("agent.framesLimit", "20000"))
-                .bufferCapacity(getIntProp("agent.bufferCapacity", "10000"))
+                .framesLimit(getIntProp("agent.framesLimit", "1000000"))
+                .bufferCapacity(getIntProp("agent.bufferCapacity", "100000"))
                 .saveModel(getBoolProp("agent.saveModel", "true"))
                 .debugMemoryLeak(getBoolProp("agent.debugMemoryLeak", "false"))
                 .renderRun(getBoolProp("agent.renderRun", "false"))
@@ -196,6 +196,9 @@ public class CarlaRainbowDQNMain {
                 getFloatProp("carla.speedLimit", config.speedLimit()),
                 getFloatProp("carla.speedPenalty", config.speedPenalty()),
                 getFloatProp("carla.collisionPenalty", config.collisionPenalty()),
-                getFloatProp("carla.progressReward", config.progressReward()));
+                getFloatProp("carla.offRoadPenalty", config.offRoadPenalty()),
+                getFloatProp("carla.progressReward", config.progressReward()),
+                getIntProp("carla.actorsVehicles", String.valueOf(config.actorsVehicles())),
+                getIntProp("carla.actorsWalkers", String.valueOf(config.actorsWalkers())));
     }
 }
