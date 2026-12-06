@@ -13,6 +13,7 @@ public class PlotTrackers {
     private final List<Float> episodeEpsilons;
     private final List<Float> meanEpisodeRewards;
     private final List<Float> meanEpisodeLoss;
+    private final List<Long> episodeElapsedTimes;
     private final int framesToCalcMemResources;
     private final String algorithmName;
     private int lastResourcesCount;
@@ -36,6 +37,7 @@ public class PlotTrackers {
         this.episodeEpsilons = new ArrayList<>();
         this.meanEpisodeRewards = new ArrayList<>();
         this.meanEpisodeLoss = new ArrayList<>();
+        this.episodeElapsedTimes = new ArrayList<>();
         this.framesToCalcMemResources = framesToCalcMemResources;
         this.algorithmName = algorithmName;
     }
@@ -62,10 +64,11 @@ public class PlotTrackers {
             }
 
             pbar.setExtraMessage(String.format(
-                    "ε=%.4f 🪙=%.4f 📉=%.4f 🖼️=%d, 📥=%d, res=(all=%d, epi=%d)",
+                    "ε=%.4f, 🪙=%.4f, 📉=%.4f, 🖼️=%d, ⏳=%d, 📥=%d, res=(all=%d, epi=%d)",
                     episodeEpsilons.getLast(),
                     meanEpisodeRewards.getLast(),
                     meanEpisodeLoss.getLast(),
+                    episodeElapsedTimes.getLast(),
                     frames,
                     bufferSize,
                     lastResourcesCount,
@@ -81,7 +84,10 @@ public class PlotTrackers {
         meanEpisodeLoss.clear();
     }
 
-    public void add(float epsilon, List<Double> episodeRewards, float avgLoss) {
+    public void add(float epsilon,
+                    List<Double> episodeRewards,
+                    float avgLoss,
+                    long episodeElapsedTime) {
         float avgReward = (float) episodeRewards.stream()
                 .mapToDouble(reward -> (double) reward)
                 .average()
@@ -89,9 +95,10 @@ public class PlotTrackers {
         episodeEpsilons.add(epsilon);
         meanEpisodeRewards.add(avgReward);
         meanEpisodeLoss.add(avgLoss);
+        episodeElapsedTimes.add(episodeElapsedTime);
     }
 
     public void explainTrackersMessage() {
-        IO.println("ε=epsilon decay, 🪙=reward, 📉=loss, 🖼️=frames, 📥=buffer size, res=alloc mem DJL");
+        IO.println("ε=epsilon decay, 🪙=reward, 📉=loss, 🖼️=frames, ⏳=elapsed time, 📥=buffer size, res=alloc mem DJL");
     }
 }

@@ -58,8 +58,8 @@ public class NoisyQNetworkMLP implements INoisyNetwork {
         this.subManager = subMgr(parent, getClass());
         this.noisyLayers = new ArrayList<>();
         this.model = newModel(getClass(), subManager.getDevice());
-        this.net = new SequentialBlock();
-        net.add(linear(128))
+        this.net = new SequentialBlock()
+           .add(linear(128))
            .add(Activation::relu)
            .add(addAndGet(noisyLayers, noisyLayer(128)))
            .add(Activation::relu)

@@ -125,8 +125,8 @@ class DJLMemoryManagementTest {
             return inputs;
         }, "capture");
 
-        net = new SequentialBlock();
-        net.add(capture)
+        net = new SequentialBlock()
+                .add(capture)
                 .add(DJLLayers.linear(HIDDEN))
                 .add(Activation::relu)
                 .add(DJLLayers.linear(ACTIONS));

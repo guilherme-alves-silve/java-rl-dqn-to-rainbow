@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 
+import static java.util.Objects.requireNonNull;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -62,7 +63,7 @@ class StableRetroContainerTest {
 
             container.start();
 
-            var exitCode = container.getContainerInfo().getState().getExitCodeLong();
+            var exitCode = requireNonNull(container.getContainerInfo().getState().getExitCodeLong(), "exit code of container, cannot be null!");
             var report = reports.resolve("TEST-br.com.guialves.rflr.gymnasium4j.StableRetroEnvIT.xml");
 
             if (exitCode != 0) {

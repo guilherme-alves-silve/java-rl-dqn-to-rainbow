@@ -27,7 +27,7 @@
     <assertj.version>3.27.7</assertj.version>
     <progressbar.version>0.10.2</progressbar.version>
     <tablesaw.version>0.44.4</tablesaw.version>
-    <carla.version>0.2.0</carla.version>
+    <carla.version>0.3.0</carla.version>
     <os-maven-plugin.version>1.7.1</os-maven-plugin.version>
     <junit.version>6.0.3</junit.version>
     <mlflow.version>3.11.1</mlflow.version>

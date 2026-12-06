@@ -54,8 +54,8 @@ public class DeepQNetworkMLP implements IDeepQNetwork {
         this.actions = actions;
         this.subManager = subMgr(parent, getClass());
         this.model = newModel(getClass(), subManager.getDevice());
-        this.net = new SequentialBlock();
-        net.add(linear(128))
+        this.net = new SequentialBlock()
+           .add(linear(128))
            .add(Activation::relu)
            .add(linear(128))
            .add(Activation::relu)

@@ -1,4 +1,4 @@
-package br.com.guialves.rflr.execs.carla.test;
+package br.com.guialves.rflr.execs.carla.simulator;
 
 import org.carla.javacpp.api.Actor;
 import org.carla.javacpp.api.Blueprint;
@@ -54,7 +54,7 @@ public final class CarlaJavaSmokeTest {
                 return null;
             }
 
-            var blueprint = vehicles.get(0).setAttribute("role_name", "java-smoke-test");
+            var blueprint = vehicles.getFirst().setAttribute("role_name", "java-smoke-test");
             var spawnTransform = new Transform(
                 new Location(0.0, 0.0, 1.0),
                 new Rotation(0.0, 0.0, 0.0));

@@ -2,7 +2,6 @@ package br.com.guialves.rflr.gymnasium4j;
 
 import ai.djl.ndarray.NDArray;
 import ai.djl.ndarray.NDManager;
-import br.com.guialves.rflr.djlutils.DJLMemoryManagement;
 import br.com.guialves.rflr.gymnasium4j.utils.ImageFromByteBuffer;
 import lombok.Cleanup;
 import lombok.Getter;
@@ -25,7 +24,8 @@ import static br.com.guialves.rflr.python.PythonRuntime.*;
 import static br.com.guialves.rflr.python.PythonTypeChecks.isSequence;
 import static br.com.guialves.rflr.python.numpy.NumPyByteBuffer.fillFromNumpy;
 import static br.com.guialves.rflr.python.numpy.NumPyByteBuffer.onHeapBufferNumpy;
-import static org.bytedeco.cpython.global.python.*;
+import static org.bytedeco.cpython.global.python.PyGILState_Ensure;
+import static org.bytedeco.cpython.global.python.PyGILState_Release;
 
 @Slf4j
 @Accessors(fluent = true)
@@ -90,16 +90,19 @@ public final class Env implements IEnv {
 
     @Override
     public String actionSpaceStr() {
+        checkClosed();
         return toStr(pyActionSpace);
     }
 
     @Override
     public String singleActionSpaceStr() {
+        checkClosed();
         return vectorized ? toStr(pySingleActionSpace) : actionSpaceStr();
     }
 
     @Override
     public String observationSpaceStr() {
+        checkClosed();
         return toStr(pyObservationSpace);
     }
 
@@ -126,7 +129,7 @@ public final class Env implements IEnv {
         if (!hasAttr(pyState, "shape")) {
             this.scalarObservation = true;
             long observationValue = toLong(pyState);
-            var state = DJLMemoryManagement.namedAs(sub.create(observationValue), "reset-s-state");
+            var state = namedAs(sub.create(observationValue), "reset-s-state");
             log.debug("Discrete observation: {}", observationValue);
             return new EnvResetResult(state, infoMap);
         }
@@ -137,7 +140,7 @@ public final class Env implements IEnv {
 
         fillFromNumpy(pyState, stateBuffer);
 
-        var state = DJLMemoryManagement.namedAs(sub.create(
+        var state = namedAs(sub.create(
                 stateBuffer,
                 stateMetadata.djlShape,
                 stateMetadata.djlType
@@ -153,7 +156,7 @@ public final class Env implements IEnv {
         if (scalarObservation) {
             @Cleanup var pyState = getItem(result, 0);
             long observationValue = toLong(pyState);
-            state = DJLMemoryManagement.namedAs(sub.create(observationValue), "step-s-state");
+            state = namedAs(sub.create(observationValue), "step-s-state");
 
             log.debug("Discrete observation after step: {}", observationValue);
         } else {
@@ -163,7 +166,7 @@ public final class Env implements IEnv {
 
             @Cleanup var item = getItem(result, 0);
             fillFromNumpy(item, stateBuffer);
-            state = DJLMemoryManagement.namedAs(sub.create(
+            state = namedAs(sub.create(
                     stateBuffer,
                     stateMetadata.djlShape,
                     stateMetadata.djlType
@@ -184,7 +187,6 @@ public final class Env implements IEnv {
             throw new IllegalArgumentException("actions must not be empty!");
         }
 
-        // TODO: Check memory leak or if closes to soon
         @Cleanup var result = callFunction(pyStep, actions.pyObj);
         if (stateBuffer == null) {
             throw new IllegalStateException("You should call reset() first!");
@@ -192,7 +194,7 @@ public final class Env implements IEnv {
 
         @Cleanup var ndarray = getItem(result, 0);
         fillFromNumpy(ndarray, stateBuffer);
-        var states = DJLMemoryManagement.namedAs(sub.create(
+        var states = namedAs(sub.create(
                 stateBuffer,
                 stateMetadata.djlShape,
                 stateMetadata.djlType
@@ -246,6 +248,10 @@ public final class Env implements IEnv {
                 renderMetadata.height(),
                 renderMetadata.channels() == 4
         );
+    }
+
+    private void checkClosed() {
+        if (closed) throw new IllegalStateException("Already closed!");
     }
 
     @Override

@@ -1,8 +1,11 @@
 package br.com.guialves.rflr.execs;
 
 import ai.djl.ndarray.NDManager;
+import br.com.guialves.rflr.algorithms.networks.carla.CarlaRainbowQNetwork;
 import br.com.guialves.rflr.djlutils.DJLMemoryManagement.ManagerNode;
 import br.com.guialves.rflr.execs.base.*;
+import br.com.guialves.rflr.execs.carla.CarlaRainbowDQNMain;
+import br.com.guialves.rflr.execs.carla.CarlaServer;
 import br.com.guialves.rflr.execs.games.atari.AgentCNNDQNMain;
 import br.com.guialves.rflr.execs.games.atari.AgentCNNRainbowDQNMain;
 import org.junit.jupiter.api.AfterEach;
@@ -18,6 +21,7 @@ import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.getDebugDump;
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.systemResourceCount;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Regression test for memory leaks across all agent training pipelines.
@@ -139,6 +143,15 @@ class MemoryLeakTest {
 
     /** RainbowQNetworkCNN has 4 CNN Layers + 3 Linear layers (weight + bias each). */
     private static final int RAINBOW_DQN_CNN_NET_PARAMS = 23;
+
+    /**
+     * CarlaRainbowQNetwork has 24 parameters of the three branches of the feature
+     * extractor, 4 parameters of each noisy head and the support of the atoms.
+     */
+    private static final int CARLA_RAINBOW_DQN_NET_PARAMS = CarlaRainbowQNetwork.PARAMETERS;
+
+    /** The n-step of the replay buffer of the CARLA agent. */
+    private static final int CARLA_N_STEP = 3;
 
     /**
      * Each stored experience contributes exactly 2 NDArrays to its buffer: one {@code state}
@@ -288,6 +301,39 @@ class MemoryLeakTest {
                 3,
                 numberOfEnvs);
         assertNoLeak(AgentCNNRainbowDQNMain.run(), spec);
+    }
+
+    /**
+     * Memory leak regression test of the native CARLA agent.
+     *
+     * <p>The test is skipped when there is no CARLA server listening, so the
+     * suite stays green on a machine without the simulator.</p>
+     *
+     * <p>The CARLA agent observes the world with the native environment, so the
+     * run is slower than the ones of the other agents: the number of frames is
+     * kept short, but long enough to fill the replay buffer and to spread the
+     * snapshots of the manager tree over the whole training (a leak is a
+     * growth, and a short run would not see it).</p>
+     */
+    @Test
+    @DisplayName("CarlaRainbowDQN should not leak memory during the training")
+    void shouldNotLeakMemoryAfterCarlaRainbowDQN() {
+        assumeTrue(CarlaServer.isUp(),
+                "No CARLA server listening on " + CarlaServer.host() + ":" + CarlaServer.port());
+
+        System.setProperty("agent.framesLimit", "1000");
+        System.setProperty("agent.bufferCapacity", "128");
+
+        // The buffer of the CARLA agent is the same n-step prioritized buffer of
+        // the other Rainbow agents: it owns the experiences (2 NDArrays each)
+        // and the window of the n-step (one experience per environment).
+        var spec = new AgentSpec("CarlaRainbowDQN", CarlaRainbowQNetwork.NAME_PREFIX,
+                CARLA_RAINBOW_DQN_NET_PARAMS,
+                List.of("NStepPrioritizedReplayBuffer-"),
+                1,
+                CARLA_N_STEP,
+                1);
+        assertNoLeak(CarlaRainbowDQNMain.run(), spec);
     }
 
     @Test

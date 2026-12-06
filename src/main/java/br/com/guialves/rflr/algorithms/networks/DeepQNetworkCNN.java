@@ -57,9 +57,8 @@ public class DeepQNetworkCNN implements IDeepQNetwork {
         this.prefix = prefix;
         this.subManager = subMgr(parent, getClass());
         this.model = newModel(getClass(), subManager.getDevice());
-        this.net = new SequentialBlock();
-
-        net.add(conv2d(32, 8, 4))
+        this.net = new SequentialBlock()
+                .add(conv2d(32, 8, 4))
                 .add(Activation::relu)
                 .add(conv2d(64, 4, 2))
                 .add(Activation::relu)

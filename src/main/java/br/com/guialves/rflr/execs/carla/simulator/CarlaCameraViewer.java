@@ -1,5 +1,5 @@
 /** Based on the Python example: manual_control.py */
-package br.com.guialves.rflr.execs.carla.test;
+package br.com.guialves.rflr.execs.carla.simulator;
 
 import org.carla.javacpp.api.*;
 

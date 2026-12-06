@@ -11,13 +11,11 @@ import br.com.guialves.rflr.algorithms.IAgent;
 import br.com.guialves.rflr.algorithms.buffer.ExperienceReplayBuffer;
 import br.com.guialves.rflr.algorithms.buffer.IReplayBuffer;
 import br.com.guialves.rflr.djlutils.DJLMemoryManagement.ManagerNode;
-import br.com.guialves.rflr.gymnasium4j.Gym;
-import br.com.guialves.rflr.gymnasium4j.IEnv;
-import br.com.guialves.rflr.gymnasium4j.StableRetroGym;
-import br.com.guialves.rflr.gymnasium4j.VectorGym;
+import br.com.guialves.rflr.gymnasium4j.*;
 import br.com.guialves.rflr.gymnasium4j.wrappers.IWrapper;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.NonNull;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +26,7 @@ import java.util.Map;
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.cappedParentMgr;
 import static br.com.guialves.rflr.djlutils.DJLUtils.gpuCount;
 import static br.com.guialves.rflr.utils.PropUtils.getBoolProp;
+import static java.util.Objects.requireNonNull;
 
 public class RLRunner {
     @FunctionalInterface
@@ -45,37 +44,17 @@ public class RLRunner {
 
     public static List<ManagerNode> run(RLConfig config,
                                         AgentFactory agentFactory) {
+        return run(config, agentFactory, null);
+    }
+
+    public static List<ManagerNode> run(RLConfig config,
+                                        AgentFactory agentFactory,
+                                        IEnv builtEnv) {
         var path = config.path();
         var modelFileName = config.modelFileName();
         var device = gpuCount() > 0 ? Device.gpu() : Device.cpu();
         @Cleanup var parent = cappedParentMgr(device);
-        Gym.EnvBuilder envBuilder;
-
-        boolean async = config.vectorized().isAsync();
-        if (config.stableRetro()) {
-            envBuilder = StableRetroGym.builder()
-                    .envName(config.envName())
-                    .numberOfEnvs(config.numberOfEnvs())
-                    .async(async);
-        } else if (config.isVectorizedEnv()) {
-            envBuilder = VectorGym.builder()
-                    .envName(config.envName())
-                    .numberOfEnvs(config.numberOfEnvs())
-                    .async(async);
-        } else {
-            envBuilder = Gym.builder()
-                    .envName(config.envName());
-        }
-        envBuilder.params(config.envParams())
-                .add(config.wrappers().toArray(new IWrapper[0]));
-        config.importLibsIn(envBuilder);
-
-        if (getBoolProp("agent.records", "true")) {
-            envBuilder.add(config.recordVideo())
-                    .add(config.recordEpisodeStatistics());
-        }
-
-        @Cleanup var env = envBuilder.build();
+        @NonNull @Cleanup var env = null == builtEnv? buildEnv(config) : builtEnv;
         env.throwIfNotSupported(config.actions());
 
         var optimizer = AdamW.builder()
@@ -85,6 +64,7 @@ public class RLRunner {
         IO.println("Engine: " + Engine.getInstance().getEngineName());
         IO.println("GPU count: " + gpuCount());
         IO.println("Device: " + device);
+        IO.println("Environment: " + env.envName());
         IO.println("Observation space: " + env.observationSpaceStr());
         IO.println("Action space: " + env.actionSpaceStr());
 
@@ -128,6 +108,35 @@ public class RLRunner {
         }
 
         return managerNodes;
+    }
+
+    private static Env buildEnv(RLConfig config) {
+        Gym.EnvBuilder envBuilder;
+        boolean async = config.vectorized().isAsync();
+        if (config.stableRetro()) {
+            envBuilder = StableRetroGym.builder()
+                    .envName(config.envName())
+                    .numberOfEnvs(config.numberOfEnvs())
+                    .async(async);
+        } else if (config.isVectorizedEnv()) {
+            envBuilder = VectorGym.builder()
+                    .envName(config.envName())
+                    .numberOfEnvs(config.numberOfEnvs())
+                    .async(async);
+        } else {
+            envBuilder = Gym.builder()
+                    .envName(config.envName());
+        }
+        envBuilder.params(config.envParams())
+                .add(config.wrappers().toArray(new IWrapper[0]));
+        config.importLibsIn(envBuilder);
+
+        if (getBoolProp("agent.records", "true")) {
+            envBuilder.add(config.recordVideo())
+                    .add(config.recordEpisodeStatistics());
+        }
+
+        return envBuilder.build();
     }
 
     private static void validateModelFile(Path path, String modelFileName) {

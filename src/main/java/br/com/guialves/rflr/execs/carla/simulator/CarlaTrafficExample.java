@@ -1,5 +1,5 @@
 /** Based on the Python example: generate_traffic.py */
-package br.com.guialves.rflr.execs.carla.test;
+package br.com.guialves.rflr.execs.carla.simulator;
 
 import org.carla.javacpp.api.Blueprint;
 import org.carla.javacpp.api.Client;
@@ -41,10 +41,7 @@ public final class CarlaTrafficExample {
 
                 Thread.sleep(60_000);
             } finally {
-                for (var vehicle : vehicles) {
-                    vehicle.destroy();
-                    vehicle.close();
-                }
+                vehicles.forEach(Vehicle::close);
             }
         }
     }

@@ -14,6 +14,7 @@ import br.com.guialves.rflr.gymnasium4j.EnvResetResult;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.gymnasium4j.utils.EnvRenderWindow;
 import br.com.guialves.rflr.utils.ModelFileNames;
+import br.com.guialves.rflr.utils.VectorizedRunStats;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
 import lombok.SneakyThrows;
@@ -25,7 +26,6 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
-import java.util.stream.IntStream;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.*;
 import static br.com.guialves.rflr.djlutils.DJLUtils.*;
@@ -111,6 +111,8 @@ public abstract class AbstractAgent implements IAgent {
 
         this.test = false;
         this.episodes = 0;
+        long startTime = System.currentTimeMillis();
+        log.info("Starting training");
 
         @Cleanup var pbar = ProgressBar.builder()
                 .setTaskName("training " + getClass().getSimpleName())
@@ -127,7 +129,7 @@ public abstract class AbstractAgent implements IAgent {
             var episodeRewards = new ArrayList<Double>();
             float episodeLossSum = 0f;
             int episodeSteps = 0;
-
+            long startEpisodeTime = System.currentTimeMillis();
             do {
                 @Cleanup var sub = subMgr(parentPerEpisode, "sub-frame");
                 @Cleanup var action = selectAction(state);
@@ -157,7 +159,8 @@ public abstract class AbstractAgent implements IAgent {
                 if (done) {
                     ++episodes;
                     float avgLoss = episodeSteps > 0 ? episodeLossSum / episodeSteps : 0;
-                    plotTrackers.add(epsilon, episodeRewards, avgLoss);
+                    long episodeElapsedTime = System.currentTimeMillis() - startEpisodeTime;
+                    plotTrackers.add(epsilon, episodeRewards, avgLoss, episodeElapsedTime);
                     memLeakChecker.offerMemorySnapshot(steps, snapshotInterval);
                     release(state, nextState);
                     break;
@@ -179,6 +182,9 @@ public abstract class AbstractAgent implements IAgent {
         if (getBoolProp("agent.showAllMetrics")) {
             plotTrackers.showAllMetrics();
         }
+
+        long elapsedTime = System.currentTimeMillis() - startTime;
+        log.info("Finish training. Elapsed time: {}", elapsedTime);
     }
 
     /**
@@ -249,12 +255,10 @@ public abstract class AbstractAgent implements IAgent {
         int numberOfEnvs = (int) states.getShape().get(0);
         long realFramesSkip = (long) framesSkip * numberOfEnvs;
 
-        var episodeRewards = new ArrayList<Double>(numberOfEnvs);
-        IntStream.rangeClosed(0, numberOfEnvs).forEach(_ -> episodeRewards.add(0d));
+        var runStats = new VectorizedRunStats(numberOfEnvs);
 
         float lossSum = 0f;
         int lossSteps = 0;
-
         long frames = 0;
         long steps = 0;
         int snapshotInterval = memLeakChecker.snapshotInterval(framesLimit, realFramesSkip);
@@ -274,12 +278,12 @@ public abstract class AbstractAgent implements IAgent {
                         nextState, step.term(), step.trunc());
                 replayBuffer.store(exp);
 
-                episodeRewards.set(idxEnv, episodeRewards.get(idxEnv) + reward);
+                runStats.addReward(idxEnv, reward);
                 if (done) {
                     ++episodes;
                     float avgLoss = lossSteps > 0? lossSum / lossSteps : 0;
-                    plotTrackers.add(epsilon, List.of(episodeRewards.get(idxEnv)), avgLoss);
-                    episodeRewards.set(idxEnv, 0d);
+                    long episodeElapsedTime = runStats.getEpisodeElapsedTimeThenResetIt(idxEnv);
+                    plotTrackers.add(epsilon, List.of(runStats.getRewardThenResetIt(idxEnv)), avgLoss, episodeElapsedTime);
                 }
             }
 

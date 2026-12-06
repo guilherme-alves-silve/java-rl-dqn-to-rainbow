@@ -1,5 +1,5 @@
 /** Based on the Python example: dynamic_weather.py */
-package br.com.guialves.rflr.execs.carla.test;
+package br.com.guialves.rflr.execs.carla.simulator;
 
 import org.carla.javacpp.api.Client;
 import org.carla.javacpp.api.WeatherParameters;

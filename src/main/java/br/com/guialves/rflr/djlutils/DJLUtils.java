@@ -124,14 +124,14 @@ public class DJLUtils {
     }
 
     public static float[] toFloatArray(NDArray array) {
-        // TODO: Remove when this is solved past 0.36
+        // TODO: Remove when this is solved past 0.40
         @Cleanup var sub = subMgr(array, "float-array");
         array.tempAttach(sub);
         return array.toFloatArray();
     }
 
     public static float getFloat(NDArray array) {
-        // TODO: Remove when this is solved past 0.36
+        // TODO: Remove when this is solved past 0.40
         @Cleanup var sub = subMgr(array, "get-float");
         array.tempAttach(sub);
         return array.getFloat(AXIS_EMPTY);

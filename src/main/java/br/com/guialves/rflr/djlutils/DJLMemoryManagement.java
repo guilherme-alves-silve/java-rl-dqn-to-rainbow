@@ -467,7 +467,7 @@ public class DJLMemoryManagement {
     }
 
     public static NDArray namedAs(NDArray array, String name) {
-        array.setName(name + "-" + array.getName());
+        array.setName(name + "-" + array.getManager().getName());
         return array;
     }
 

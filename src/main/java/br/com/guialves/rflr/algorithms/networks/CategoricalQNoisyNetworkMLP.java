@@ -92,8 +92,8 @@ public class CategoricalQNoisyNetworkMLP implements INoisyNetwork, ICategoricalN
         this.support = catProj.support(subManager);
         this.model = newModel(getClass(), subManager.getDevice());
         this.noisyLayers = new ArrayList<>();
-        this.net = new SequentialBlock();
-        net.add(linear(128))
+        this.net = new SequentialBlock()
+           .add(linear(128))
            .add(Activation::relu)
            .add(addAndGet(noisyLayers, noisyLayer(128)))
            .add(Activation::relu)

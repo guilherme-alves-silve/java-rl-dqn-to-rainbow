@@ -87,8 +87,8 @@ public class CategoricalQNetworkRReLUMLP implements IDeepQNetwork, ICategoricalN
         this.atoms = catProj.atoms();
         this.support = catProj.support(subManager);
         this.model = newModel(getClass(), subManager.getDevice());
-        this.net = new SequentialBlock();
-        net.add(linear(128))
+        this.net = new SequentialBlock()
+           .add(linear(128))
            .add(dropout(0.5f))
            .add(rrelu())
            .add(linear(128))
