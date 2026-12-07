@@ -79,10 +79,11 @@ public class CarlaEnv implements IEnv {
 
     private Client client;
     private World world;
-    private Vehicle vehicle;
+    private Vehicle egoVehicle;
     private Camera camera;
     private LidarSensor lidar;
     private CollisionSensor collisionSensor;
+    private CarlaPopulationManager carlaPopulationMgr;
 
     /**
      * The topology of the current map.
@@ -169,14 +170,16 @@ public class CarlaEnv implements IEnv {
     @Override
     public EnvResetResult reset(NDManager manager) {
         ensureConnected();
-        spawnActors();
+        spawnEgoActors();
         steps = 0;
         lastControl = new VehicleControl();
         currentSpeedKmh = 0;
         for (int i = 0; i < WARMUP_FRAMES; ++i) {
             world.tick();
         }
-        lastLocation = vehicle.getLocation();
+        // must be run after the world is running
+        carlaPopulationMgr.spawnTraffic();
+        lastLocation = egoVehicle.getLocation();
         var state = observe(manager);
         return new EnvResetResult(state, getEnvInfo());
     }
@@ -188,7 +191,7 @@ public class CarlaEnv implements IEnv {
         var control = CarlaActionConverter.control(idx);
         lastControl = control;
 
-        vehicle.applyControl(control);
+        egoVehicle.applyControl(control);
         lastTickFrame = world.tick();
         steps++;
 
@@ -245,7 +248,7 @@ public class CarlaEnv implements IEnv {
         float range = config.lidarRange();
 
         var measurement = null == lidar? null : lidar.pollMeasurement(SENSOR_POLL_TIMEOUT_MS);
-        if (measurement != null) {
+        if (measurement != null && measurement.points() != null) {
             var cloud = measurement.points();
             var count = measurement.pointCount();
             return lidarRasterizer.rasterize(sub, cloud, count, cells, range);
@@ -261,7 +264,7 @@ public class CarlaEnv implements IEnv {
      * <p>The speed comes from the velocity reported by the simulator.</p>
      */
     private NDArray readSensor(NDManager sub) {
-        var velocity = vehicle.getVelocity();
+        var velocity = egoVehicle.getVelocity();
         currentSpeedKmh = sqrt(pow(velocity.x(), 2) + pow(velocity.y(), 2)) * CONVERT_MS_TO_KM;
         var data = new float[] {
                 (float) (currentSpeedKmh / 100.0),
@@ -287,8 +290,8 @@ public class CarlaEnv implements IEnv {
      */
     private double computeReward(boolean collision,
                                  boolean offRoad) {
-        var location = vehicle.getLocation();
-        var rotation = vehicle.getTransform().rotation();
+        var location = egoVehicle.getLocation();
+        var rotation = egoVehicle.getTransform().rotation();
         double yaw = Math.toRadians(rotation.yaw());
         double forwardX = Math.cos(yaw);
         double forwardY = Math.sin(yaw);
@@ -321,9 +324,7 @@ public class CarlaEnv implements IEnv {
      * remote call instead of two.</p>
      */
     private boolean offRoad() {
-        var map = mapTopology;
-        if (null == map) return false;
-        @Cleanup var waypoint = map.getWaypoint(vehicle.getLocation());
+        @Cleanup var waypoint = mapTopology.getWaypoint(egoVehicle.getLocation(), false);
         return null == waypoint || waypoint.getRoadId() < 0;
     }
 
@@ -342,6 +343,7 @@ public class CarlaEnv implements IEnv {
         if (lastImageFrame < 0 || lastTickFrame < 0) {
             return -1L;
         }
+
         return lastImageFrame - lastTickFrame;
     }
 
@@ -379,26 +381,28 @@ public class CarlaEnv implements IEnv {
                 .noRenderingMode(false)
                 .fixedDeltaSeconds((double) config.deltaSeconds());
         world.applySettings(settings);
+        mapTopology = getMapTopology();
+        carlaPopulationMgr = new CarlaPopulationManager(random, config, world, mapTopology);
         log.info("CARLA connected. Map: {}", world.getMapName());
     }
 
-    private void spawnActors() {
-        destroyActors();
+    private void spawnEgoActors() {
+        destroyEgoActors();
         var blueprint = findVehicleBlueprint();
         var spawnPoints = world.getSpawnPoints();
         if (spawnPoints.isEmpty()) {
             throw new IllegalArgumentException("The map has no spawn points for the vehicle!");
         }
-        this.vehicle = spawnVehicle(blueprint, spawnPoints);
+        this.egoVehicle = spawnVehicle(blueprint, spawnPoints);
 
-        this.camera = world.spawnRgbCamera(vehicle,
+        this.camera = world.spawnRgbCamera(egoVehicle,
                 new Transform(new Location(1.6, 0.0, 1.7),
                         new Rotation(0, 0, 0)),
                 config.imageWidth(),
                 config.imageHeight(),
                 config.cameraFov());
 
-        this.lidar = world.spawnLidar(vehicle,
+        this.lidar = world.spawnLidar(egoVehicle,
                 new Transform(new Location(0.0, 0.0, 2.5),
                         new Rotation(0.0, 0.0, 0.0)),
                 new LidarSensorOptions(32,
@@ -406,10 +410,29 @@ public class CarlaEnv implements IEnv {
                         config.lidarPointsPerSecond(),
                         10.0, 10.0, -30.0));
 
-        this.collisionSensor = world.spawnCollisionSensor(vehicle,
+        this.collisionSensor = world.spawnCollisionSensor(egoVehicle,
                 new Transform(new Location(0.0, 0.0, 0.0), new Rotation(0.0, 0.0, 0.0)));
 
-        log.info("Spawned vehicle {} with camera, lidar and collision sensor", vehicle.getId());
+        log.info("Spawned vehicle {} with camera, lidar and collision sensor", egoVehicle.getId());
+    }
+
+    /**
+     * The topology of the map, fetched on the first use.
+     *
+     * <p>{@code world.getMap()} is a remote call that downloads the whole road
+     * network of the map, and the C++ client does not cache it (only the
+     * Python one does). Calling it on every step used to cost more than a
+     * quarter of the step, so it is fetched once, when the world is already
+     * running, and kept until the environment is closed.</p>
+     *
+     * @return the topology of the map
+     */
+    private MapTopology getMapTopology() {
+        if (null == mapTopology) {
+            mapTopology = world.getMap();
+        }
+
+        return mapTopology;
     }
 
     /**
@@ -456,7 +479,7 @@ public class CarlaEnv implements IEnv {
         return vehicles.getFirst().setAttribute("role_name", "rflr-vehicle");
     }
 
-    private void destroyActors() {
+    private void destroyEgoActors() {
         if (camera != null) {
             camera.stop();
             camera.close();
@@ -475,9 +498,9 @@ public class CarlaEnv implements IEnv {
             collisionSensor = null;
         }
 
-        if (vehicle != null) {
-            vehicle.close();
-            vehicle = null;
+        if (egoVehicle != null) {
+            egoVehicle.close();
+            egoVehicle = null;
         }
     }
 
@@ -502,7 +525,8 @@ public class CarlaEnv implements IEnv {
     public void close() {
         if (closed) return;
         closed = true;
-        destroyActors();
+        carlaPopulationMgr.destroyTraffic();
+        destroyEgoActors();
         if (mapTopology != null) {
             mapTopology.close();
             mapTopology = null;

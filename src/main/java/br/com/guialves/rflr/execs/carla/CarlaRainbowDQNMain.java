@@ -94,8 +94,9 @@ public class CarlaRainbowDQNMain {
                 .vMin(-110.0f)
                 .vMax(+110.0f)
                 .duelingType(DuelingType.valueOf(getProperty("agent.duelingType", "MEAN")))
-                .framesLimit(getIntProp("agent.framesLimit", "1000000"))
-                .bufferCapacity(getIntProp("agent.bufferCapacity", "100000"))
+                // 2 million frames, similar to the Atari training
+                .framesLimit(getIntProp("agent.framesLimit", "2000000"))
+                .bufferCapacity(getIntProp("agent.bufferCapacity", "1000000"))
                 .saveModel(getBoolProp("agent.saveModel", "true"))
                 .debugMemoryLeak(getBoolProp("agent.debugMemoryLeak", "false"))
                 .renderRun(getBoolProp("agent.renderRun", "false"))

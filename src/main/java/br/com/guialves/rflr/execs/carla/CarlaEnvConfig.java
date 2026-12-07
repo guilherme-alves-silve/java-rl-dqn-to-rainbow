@@ -89,7 +89,7 @@ public record CarlaEnvConfig(String host,
         return new CarlaEnvConfig(
                 "localhost",
                 2000,
-                "Town10HD_Opt",
+                "Town03",
                 "vehicle.tesla.model3",
                 128,
                 128,
