@@ -13,14 +13,14 @@ import java.util.Random;
 @Slf4j
 public class CarlaPopulationManager {
 
-    /**
-     * The lateral distance from the edge of the road to the sidewalk, in
-     * meters, where the pedestrians are spawned.
-     */
-    private static final double SIDEWALK_OFFSET_M = 1.5;
-
     /** The walking speed of the pedestrians, in m/s. */
     private static final float WALKER_SPEED_MS = 1.4f;
+
+    /**
+     * How many candidates are drawn for each pedestrian of the map, when the
+     * server refuses the spawn of one of them.
+     */
+    private static final int MAX_SPAWN_ATTEMPTS = 4;
 
     /** The id of the blueprint of the AI controller of the pedestrians. */
     private static final String WALKER_CONTROLLER_BLUEPRINT = "controller.ai.walker";
@@ -62,9 +62,18 @@ public class CarlaPopulationManager {
      * to the crowd of the navigation mesh as an obstacle, and the search of
      * the route of the pedestrian is done on that inconsistent crowd).</p>
      *
+     * <p>The pedestrians also have to stand on the navigation mesh: the
+     * search of the route of a pedestrian that is not on the mesh overflows
+     * the native stack and kills the process, and the position of the
+     * pedestrian is the start of that search.</p>
+     *
      * <p>The population of the previous episode is destroyed before the new
-     * one is spawned so the map always has the same number of actors,
-     * and they never pile up on the server.</p>
+     * one is spawned, by the environment, so the map always has the same
+     * number of actors, and they never pile up on the server. The
+     * destruction is done before the warmup frames of the episode, and not
+     * here, because the server only processes the destruction on the next
+     * tick, and the spawn points that the traffic occupies are only free
+     * after that tick.</p>
      */
     public void spawnTraffic() {
         spawnWalkers();
@@ -88,6 +97,15 @@ public class CarlaPopulationManager {
      * after the controller of that pedestrian is started, leaves the
      * navigation mesh of the client in a state that makes the next search
      * crash it.</p>
+     *
+     * <p><b>The pedestrians stand on the navigation mesh of the map</b>, and
+     * their position does not come from the environment: the path of the
+     * controller is computed by the client, from the position of the
+     * pedestrian, and the search of a path that starts outside the
+     * navigation mesh overflows the native stack and kills the process
+     * with {@code 0xC00000FD}. The position comes from the navigation mesh
+     * itself, and the road waypoint of that position gives the orientation
+     * of the pedestrian, so it walks along the sidewalk of a road.</p>
      */
     private void spawnWalkers() {
         int count = config.actorsWalkers();
@@ -105,18 +123,15 @@ public class CarlaPopulationManager {
         }
 
         var controllerBlueprint = blueprints.find(WALKER_CONTROLLER_BLUEPRINT);
-        var spawnPoints = getShuffledSpawnPoints();
-        if (spawnPoints.isEmpty()) {
-            log.warn("The map has no spawn points for walkers!");
-            return;
-        }
 
         var transforms = new ArrayList<Transform>();
         var spawned = new ArrayList<Walker>();
-        for (var spawnPoint : spawnPoints) {
-            if (spawned.size() >= count) break;
-            var transform = sidewalkTransform(spawnPoint.location(), mapTopology);
-            if (null == transform) continue;
+        for (int attempt = 0; attempt < count * MAX_SPAWN_ATTEMPTS && spawned.size() < count; attempt++) {
+            var transform = navigationMeshTransform();
+            if (null == transform) {
+                log.warn("The map has no pedestrian navigation mesh: no pedestrian was spawned!");
+                break;
+            }
 
             var blueprint = walkerBlueprints.get(random.nextInt(walkerBlueprints.size()));
             blueprint.setAttribute("is_invincible", "true");
@@ -125,6 +140,10 @@ public class CarlaPopulationManager {
 
             spawned.add(walker);
             transforms.add(transform);
+        }
+
+        if (spawned.size() < count) {
+            log.warn("Only {} of the {} pedestrians of the map could be spawned", spawned.size(), count);
         }
 
         // The effect starts after this
@@ -159,32 +178,31 @@ public class CarlaPopulationManager {
     }
 
     /**
-     * A point of the sidewalk next to a point of the road, with the
-     * orientation of the road.
+     * A point of the pedestrian navigation mesh of the map, with the
+     * orientation of the road next to it.
      *
-     * <p>The waypoint of the location gives the center of the road and the
-     * width of the lane, so the point is the width of the lane plus the
-     * sidewalk offset away from the center, on the right of the road.</p>
+     * <p>The position comes from the navigation mesh itself, so the
+     * pedestrian always stands on a walkable surface: the path of its AI
+     * controller is computed by the client, and the search of a path that
+     * starts outside the mesh overflows the native stack.</p>
      *
-     * @param roadLocation a point of the road
-     * @return the point of the sidewalk, or null when the map has no waypoint
-     *         there
+     * <p>The waypoint of the road gives the orientation of the pedestrian,
+     * so it walks along the sidewalk and not away from the road.</p>
+     *
+     * @return the transform of the pedestrian, or null when the map has no
+     *         pedestrian navigation mesh
      */
-    private Transform sidewalkTransform(Location roadLocation, MapTopology mapTopology) {
-        @Cleanup var waypoint = mapTopology.getWaypoint(roadLocation, true);
-        if (null == waypoint) return null;
+    private Transform navigationMeshTransform() {
+        var location = world.getRandomLocationFromNavigation().orElse(null);
+        if (null == location) return null;
 
-        var road = waypoint.getTransform();
-        var center = road.location();
-        double roadRotationYaw = road.rotation().yaw();
-        double yaw = Math.toRadians(roadRotationYaw);
-        double offset = waypoint.getLaneWidth() / 2.0 + SIDEWALK_OFFSET_M;
-        var location = new Location(center.x() + Math.sin(yaw) * offset,
-                center.y() - Math.cos(yaw) * offset,
-                center.z() + 0.5
-        );
+        double yaw = 0.0;
+        @Cleanup var waypoint = mapTopology.getWaypoint(location, true);
+        if (null != waypoint) {
+            yaw = waypoint.getTransform().rotation().yaw();
+        }
 
-        return new Transform(location, new Rotation(0.0, roadRotationYaw, 0.0));
+        return new Transform(location, new Rotation(0.0, yaw, 0.0));
     }
 
     /**
@@ -232,7 +250,7 @@ public class CarlaPopulationManager {
 
         var points = new ArrayList<>(spawnPoints);
         Collections.shuffle(points, random);
-        return spawnPoints;
+        return points;
     }
 
     /**
@@ -281,17 +299,33 @@ public class CarlaPopulationManager {
      *
      * <p>A failure to destroy is not fatal: the actor may have been destroyed
      * already by the traffic manager of the server, and the handle still has
-     * to be released.</p>
+     * to be released. The AI controller of a pedestrian is one of them: the
+     * server removes it when the pedestrian leaves the navigation mesh, and
+     * the client logs the refusal of the destruction.</p>
+     *
+     * <p>The actor is destroyed <b>once</b>: the handle of the actor is closed
+     * and the close destroys it on the server, so the destruction is not
+     * asked twice to a server that has already removed the actor.</p>
      *
      * @param actor the actor to destroy
      */
     private void destroyActor(Actor actor) {
-        try (actor) {
-            if (!actor.isDestroyed()) {
-                actor.destroy();
-            }
-        } catch (Exception e) {
-            log.warn("Could not destroy an actor of the map: {}", e.getMessage());
+        long id = -1L;
+        try {
+            id = actor.getId();
+        } catch (Exception ex) {
+            log.warn("The handle is already released: there is nothing to destroy: {}", ex.getMessage());
+        }
+
+        try {
+            actor.close();
+        } catch (Exception ex) {
+            log.warn("Could not destroy the actor {} of the map: {}", id, ex.getMessage());
+            return;
+        }
+
+        if (!actor.isDestroyed()) {
+            log.debug("The server had already removed the actor {} of the map", id);
         }
     }
 }

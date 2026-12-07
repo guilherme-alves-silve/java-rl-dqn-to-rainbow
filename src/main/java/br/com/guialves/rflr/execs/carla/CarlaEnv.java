@@ -170,6 +170,7 @@ public class CarlaEnv implements IEnv {
     @Override
     public EnvResetResult reset(NDManager manager) {
         ensureConnected();
+        carlaPopulationMgr.destroyTraffic();
         spawnEgoActors();
         steps = 0;
         lastControl = new VehicleControl();
@@ -525,7 +526,11 @@ public class CarlaEnv implements IEnv {
     public void close() {
         if (closed) return;
         closed = true;
-        carlaPopulationMgr.destroyTraffic();
+        if (carlaPopulationMgr != null) {
+            carlaPopulationMgr.destroyTraffic();
+            carlaPopulationMgr = null;
+        }
+
         destroyEgoActors();
         if (mapTopology != null) {
             mapTopology.close();

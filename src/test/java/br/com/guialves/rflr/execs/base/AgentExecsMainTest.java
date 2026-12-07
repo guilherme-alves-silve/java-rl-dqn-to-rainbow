@@ -124,12 +124,7 @@ class AgentExecsMainTest {
     void shouldRunCarlaRainbowDQNMain() {
         assumeTrue(CarlaServer.isUp(),
                 "No CARLA server listening on " + CarlaServer.host() + ":" + CarlaServer.port());
-        System.setProperty("agent.debugMemoryLeak", "true");
-        try {
-            assertDoesNotThrow((ThrowingSupplier<List<ManagerNode>>) CarlaRainbowDQNMain::run);
-        } finally {
-            System.clearProperty("agent.debugMemoryLeak");
-        }
+        assertDoesNotThrow((ThrowingSupplier<List<ManagerNode>>) CarlaRainbowDQNMain::run);
     }
 
     /**

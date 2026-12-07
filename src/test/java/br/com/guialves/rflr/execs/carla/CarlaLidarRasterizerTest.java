@@ -211,7 +211,9 @@ class CarlaLidarRasterizerTest {
                 filled.add(i);
             }
         }
-        return filled.stream().mapToInt(Integer::intValue).toArray();
+        return filled.stream()
+                .mapToInt(Integer::intValue)
+                .toArray();
     }
 
     private static void withManager(Consumer<NDManager> action) {
