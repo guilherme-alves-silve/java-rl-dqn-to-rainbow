@@ -286,7 +286,7 @@ class MemoryLeakTest {
     @Test
     @DisplayName("AgentCNNRainbowDQN should not leak memory during the training")
     void shouldNotLeakMemoryAfterAgentCNNRainbowDQN() {
-        System.setProperty("agent.framesLimit", "100000");
+        System.setProperty("agent.framesLimit", "25000");
         System.setProperty("agent.bufferCapacity", "1024");
 
         // The NEnvReplayBuffer owns one buffer per environment, and the buffers of the

@@ -71,6 +71,16 @@ public class CarlaEnv implements IEnv {
     public static final long SENSOR_POLL_TIMEOUT_MS = 1_000L;
     private static final double CONVERT_MS_TO_KM = 3.6;
 
+    /**
+     * The distance the car has to move for the spectator to follow it, in meters.
+     */
+    private static final double SPECTATOR_MIN_MOVE = 0.05;
+
+    /**
+     * The angle the car has to turn for the spectator to follow it, in degrees.
+     */
+    private static final double SPECTATOR_MIN_TURN = 1.0;
+
     private final CarlaEnvConfig config;
     private final CarlaStateSpec spec;
     private final CarlaFrameConverter frameConverter;
@@ -84,6 +94,35 @@ public class CarlaEnv implements IEnv {
     private LidarSensor lidar;
     private CollisionSensor collisionSensor;
     private CarlaPopulationManager carlaPopulationMgr;
+
+    /**
+     * The spectator of the simulator, the camera of the window of CARLA.
+     *
+     * <p>The handle is kept, because asking the server for the spectator on
+     * every step allocates a new actor for nothing: the only round trip that
+     * the spectator costs is the one that moves it.</p>
+     */
+    private Actor spectator;
+
+    /**
+     * The transform of the ego vehicle, read once per step.
+     *
+     * <p>The reward, the off-road check and the spectator all need the pose of
+     * the car, and every read of the transform is a round trip to the server.
+     * The transform is therefore read once, right after the tick, and shared
+     * by the three.</p>
+     */
+    private Transform egoTransform;
+
+    /**
+     * The last pose given to the spectator, used to keep the camera still
+     * while the car does not move.
+     */
+    private double lastSpectatorX;
+    private double lastSpectatorY;
+    private double lastSpectatorZ;
+    private double lastSpectatorYaw;
+    private boolean spectatorPlaced;
 
     /**
      * The topology of the current map.
@@ -151,7 +190,7 @@ public class CarlaEnv implements IEnv {
 
     @Override
     public String actionSpaceStr() {
-        return "Discrete(%d)".formatted(CarlaActionConverter.ACTION_COUNT);
+        return "Discrete(%d)".formatted(config.actionSpace().actionCount());
     }
 
     @Override
@@ -163,7 +202,7 @@ public class CarlaEnv implements IEnv {
     public ActionResult actionSpaceSample() {
         return ActionResult.nativeResult(
                 DISCRETE,
-                (long) random.nextInt(CarlaActionConverter.ACTION_COUNT)
+                (long) random.nextInt(config.actionSpace().actionCount())
         );
     }
 
@@ -180,7 +219,11 @@ public class CarlaEnv implements IEnv {
         }
         // must be run after the world is running
         carlaPopulationMgr.spawnTraffic();
-        lastLocation = egoVehicle.getLocation();
+        egoTransform = egoVehicle.getTransform();
+        lastLocation = egoTransform.location();
+
+        makeSpectatorFollowEgoVehicle();
+
         var state = observe(manager);
         return new EnvResetResult(state, getEnvInfo());
     }
@@ -189,12 +232,18 @@ public class CarlaEnv implements IEnv {
     public EnvStepResult step(@NonNull ActionResult action,
                               NDManager sub) {
         int idx = action.valueAs(Long.class).intValue();
-        var control = CarlaActionConverter.control(idx);
+        var control = config.actionSpace().control(idx);
         lastControl = control;
 
         egoVehicle.applyControl(control);
         lastTickFrame = world.tick();
         steps++;
+
+        // One round trip for the whole step: the reward, the off-road check
+        // and the spectator all read the same pose of the car.
+        egoTransform = egoVehicle.getTransform();
+
+        makeSpectatorFollowEgoVehicle();
 
         var collision = collisionSensor != null && collisionSensor.pollEvent(0) != null;
         var offRoad = offRoad();
@@ -210,6 +259,83 @@ public class CarlaEnv implements IEnv {
         }
 
         return new EnvStepResult(reward, term, trunc, info, state);
+    }
+
+    /**
+     * Moves the spectator of the simulator so it follows the ego vehicle.
+     *
+     * <p>The camera is placed behind and above the car, in the frame of the
+     * car: the offset is applied along the heading of the vehicle, so the
+     * camera stays behind it whatever the direction it drives to, and it
+     * looks down at the car.</p>
+     *
+     * <p>The method is cheap. The handle of the spectator is kept, so the
+     * only round trip to the server is the one that moves the camera, and the
+     * camera is not moved at all when the car has not moved: a car stopped at
+     * a traffic light does not need the camera to follow it.</p>
+     */
+    private void makeSpectatorFollowEgoVehicle() {
+        if (!config.followEgoVehicle() || null == egoTransform) {
+            return;
+        }
+
+        if (null == spectator) {
+            spectator = world.getSpectator();
+            if (null == spectator) {
+                log.warn("The server has no spectator to follow the ego vehicle");
+                return;
+            }
+        }
+
+        var location = egoTransform.location();
+        var rotation = egoTransform.rotation();
+        double yaw = toRadians(rotation.yaw());
+        double forwardX = cos(yaw);
+        double forwardY = sin(yaw);
+
+        double distance = config.spectatorDistance();
+        double height = config.spectatorHeight();
+
+        double cameraX = location.x() - forwardX * distance;
+        double cameraY = location.y() - forwardY * distance;
+        double cameraZ = location.z() + height;
+
+        if (spectatorPlaced && !spectatorMoved(cameraX, cameraY, cameraZ, rotation.yaw())) {
+            return;
+        }
+
+        try {
+            double pitch = -toDegrees(atan2(height, distance));
+            spectator.setTransform(new Transform(
+                    new Location(cameraX, cameraY, cameraZ),
+                    new Rotation(pitch, rotation.yaw(), 0.0)));
+
+            lastSpectatorX = cameraX;
+            lastSpectatorY = cameraY;
+            lastSpectatorZ = cameraZ;
+            lastSpectatorYaw = rotation.yaw();
+            spectatorPlaced = true;
+        } catch (RuntimeException ex) {
+            log.warn("Could not move the spectator: {}", ex.getMessage());
+            spectator = null;
+        }
+    }
+
+    /**
+     * Tells whether the camera has to be moved: it does when the car has
+     * moved or turned since the last move of the camera.
+     *
+     * @param cameraX the new position of the camera, in meters
+     * @param cameraY the new position of the camera, in meters
+     * @param cameraZ the new position of the camera, in meters
+     * @param yaw     the new heading of the car, in degrees
+     * @return true when the camera has to follow the car
+     */
+    private boolean spectatorMoved(double cameraX, double cameraY, double cameraZ, double yaw) {
+        double moved = sqrt(pow(cameraX - lastSpectatorX, 2)
+                + pow(cameraY - lastSpectatorY, 2)
+                + pow(cameraZ - lastSpectatorZ, 2));
+        return moved > SPECTATOR_MIN_MOVE || abs(yaw - lastSpectatorYaw) > SPECTATOR_MIN_TURN;
     }
 
     /**
@@ -291,9 +417,9 @@ public class CarlaEnv implements IEnv {
      */
     private double computeReward(boolean collision,
                                  boolean offRoad) {
-        var location = egoVehicle.getLocation();
-        var rotation = egoVehicle.getTransform().rotation();
-        double yaw = Math.toRadians(rotation.yaw());
+        var location = egoTransform.location();
+        var rotation = egoTransform.rotation();
+        double yaw = toRadians(rotation.yaw());
         double forwardX = Math.cos(yaw);
         double forwardY = Math.sin(yaw);
 
@@ -325,7 +451,7 @@ public class CarlaEnv implements IEnv {
      * remote call instead of two.</p>
      */
     private boolean offRoad() {
-        @Cleanup var waypoint = mapTopology.getWaypoint(egoVehicle.getLocation(), false);
+        @Cleanup var waypoint = mapTopology.getWaypoint(egoTransform.location(), false);
         return null == waypoint || waypoint.getRoadId() < 0;
     }
 

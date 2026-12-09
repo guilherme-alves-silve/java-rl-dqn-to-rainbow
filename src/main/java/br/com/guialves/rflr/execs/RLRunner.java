@@ -26,9 +26,9 @@ import java.util.Map;
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.cappedParentMgr;
 import static br.com.guialves.rflr.djlutils.DJLUtils.gpuCount;
 import static br.com.guialves.rflr.utils.PropUtils.getBoolProp;
-import static java.util.Objects.requireNonNull;
 
 public class RLRunner {
+
     @FunctionalInterface
     public interface AgentFactory {
         IAgent create(IEnv env, Optimizer optimizer, PlotTrackers plotTrackers, NDManager parent);

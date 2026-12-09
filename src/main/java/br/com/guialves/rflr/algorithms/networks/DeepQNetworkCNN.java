@@ -11,6 +11,7 @@ import ai.djl.nn.Block;
 import ai.djl.nn.Blocks;
 import ai.djl.nn.SequentialBlock;
 import ai.djl.training.ParameterStore;
+import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 
@@ -75,7 +76,7 @@ public class DeepQNetworkCNN implements IDeepQNetwork {
 
         if (modelPath != null) {
             log.info("Loading model: {}, {}", modelPath, prefix);
-            model.load(modelPath, prefix);
+            ModelPathResolver.load(model, modelPath, prefix);
             this.training = false;
         } else {
             // Atari input: (batch, channels, height, width)

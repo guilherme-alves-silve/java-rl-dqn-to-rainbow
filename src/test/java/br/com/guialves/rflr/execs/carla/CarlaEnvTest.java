@@ -5,6 +5,7 @@ import ai.djl.ndarray.NDManager;
 import ai.djl.ndarray.types.Shape;
 import br.com.guialves.rflr.algorithms.networks.carla.CarlaRainbowQNetwork;
 import br.com.guialves.rflr.algorithms.networks.layers.DuelingType;
+import br.com.guialves.rflr.execs.carla.space.CarlaActionConverter;
 import br.com.guialves.rflr.gymnasium4j.ActionSpaceType;
 import lombok.Cleanup;
 import org.junit.jupiter.api.Test;

@@ -1,6 +1,7 @@
 package br.com.guialves.rflr.execs.carla;
 
 import br.com.guialves.rflr.algorithms.buffer.carla.CarlaStateSpec;
+import br.com.guialves.rflr.execs.carla.space.CarlaActionSpace;
 
 /**
  * Configuration of the CARLA environment.
@@ -26,6 +27,10 @@ import br.com.guialves.rflr.algorithms.buffer.carla.CarlaStateSpec;
  * @param collisionPenalty the penalty of a collision
  * @param offRoadPenalty   the penalty being off-road
  * @param progressReward   the reward per meter of progress along the heading
+ * @param followEgoVehicle the spectator of GUI will follow the ego vehicle
+ * @param spectatorDistance how far behind the car the spectator stays, in meters
+ * @param spectatorHeight   how high above the car the spectator stays, in meters
+ * @param actionSpace       the discrete action set of the environment
  */
 public record CarlaEnvConfig(String host,
                              int port,
@@ -45,7 +50,11 @@ public record CarlaEnvConfig(String host,
                              float offRoadPenalty,
                              float progressReward,
                              int actorsVehicles,
-                             int actorsWalkers) {
+                             int actorsWalkers,
+                             boolean followEgoVehicle,
+                             float spectatorDistance,
+                             float spectatorHeight,
+                             CarlaActionSpace actionSpace) {
 
     public CarlaEnvConfig {
         if (host == null || host.isBlank()) {
@@ -62,6 +71,15 @@ public record CarlaEnvConfig(String host,
         }
         if (maxSteps <= 0) {
             throw new IllegalArgumentException("The episode limit must be positive!");
+        }
+        if (spectatorDistance <= 0) {
+            throw new IllegalArgumentException("The distance of the spectator must be positive!");
+        }
+        if (spectatorHeight <= 0) {
+            throw new IllegalArgumentException("The height of the spectator must be positive!");
+        }
+        if (actionSpace == null) {
+            throw new IllegalArgumentException("The action space of the environment cannot be null!");
         }
     }
 
@@ -105,6 +123,10 @@ public record CarlaEnvConfig(String host,
                 50f,
                 1f,
                 10,
-                10);
+                10,
+                true,
+                8f,
+                3.5f,
+                CarlaActionSpace.BASIC);
     }
 }

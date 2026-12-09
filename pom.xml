@@ -85,6 +85,7 @@
       <artifactId>javacv-platform</artifactId>
       <version>${javacpp.version}</version>
     </dependency>
+
     <!-- Source: https://mvnrepository.com/artifact/org.bytedeco/cpython-platform -->
     <dependency>
       <groupId>org.bytedeco</groupId>

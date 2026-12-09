@@ -17,11 +17,13 @@ import br.com.guialves.rflr.djlutils.DJLMemoryManagement;
 import br.com.guialves.rflr.execs.RLConfig;
 import br.com.guialves.rflr.execs.RLRunOptions;
 import br.com.guialves.rflr.execs.RLRunner;
+import br.com.guialves.rflr.execs.carla.space.CarlaActionSpace;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 import static br.com.guialves.rflr.execs.MainUtils.parseArgs;
@@ -157,7 +159,7 @@ import static java.lang.System.getProperty;
  * <p>When the environment connects, it puts the server in synchronous
  * mode, and the server then waits for the tick of the client. The
  * graphical client stops animating on its own and advances one frame per
- * step of the agent, which is the expected behaviour: the agent is the
+ * step of the agent, which is the expected behavior: the agent is the
  * one ruling the simulation.</p>
  *
  * <p>Only one server may listen on the ports 2000 (RPC), 2001 (streaming)
@@ -199,15 +201,31 @@ public class CarlaRainbowDQNMain {
      * @return the memory manager nodes of the run
      */
     public static List<DJLMemoryManagement.ManagerNode> run(RLRunOptions opts) {
-        var envConfig = buildEnvConfig();
+        var actionSpace = CarlaActionSpace.of(getProperty("carla.actionSpace", CarlaActionSpace.BASIC.name()));
+        return run(opts, actionSpace, CarlaRainbowDQNMain.class.getSimpleName());
+    }
+
+    /**
+     * Runs the training with a given action set and a given fusion of the
+     * modalities.
+     *
+     * @param opts        the options of the run, e.g. the model prefix to load
+     * @param actionSpace the discrete action set of the environment
+     * @param runnerClass the name of the runner, the one of the results file
+     * @return the memory manager nodes of the run
+     */
+    static List<DJLMemoryManagement.ManagerNode> run(RLRunOptions opts,
+                                                     CarlaActionSpace actionSpace,
+                                                     String runnerClass) {
+        var envConfig = buildEnvConfig(actionSpace);
         var spec = envConfig.stateSpec();
 
         var builder = RLConfig.builder()
                 .envName("CarlaEnv")
-                .runnerClass(CarlaRainbowDQNMain.class.getSimpleName())
-                .algorithmName("carla_rainbow_dqn")
+                .runnerClass(runnerClass)
+                .algorithmName(algorithmName(actionSpace))
                 .observations(spec.totalSize())
-                .actions(CarlaActionConverter.ACTION_COUNT)
+                .actions(envConfig.actionSpace().actionCount())
                 .alpha(0.2f)
                 .beta(0.6f)
                 .learningRate(0.0005f)
@@ -232,6 +250,7 @@ public class CarlaRainbowDQNMain {
         if (opts.loadModelPrefix() != null) {
             builder = builder.loadModelPrefix(opts.loadModelPrefix());
         }
+
         var config = builder.build();
 
         @Cleanup var env = new CarlaEnv(envConfig);
@@ -304,9 +323,11 @@ public class CarlaRainbowDQNMain {
     /**
      * Builds the configuration of the environment from the system properties.
      *
+     * @param actionSpace the action set of the environment, the one of the
+     *                    property when it is set
      * @return the configuration of the environment
      */
-    static CarlaEnvConfig buildEnvConfig() {
+    static CarlaEnvConfig buildEnvConfig(CarlaActionSpace actionSpace) {
         var config = CarlaEnvConfig.defaults();
         return new CarlaEnvConfig(
                 getProperty("carla.host", config.host()),
@@ -327,6 +348,30 @@ public class CarlaRainbowDQNMain {
                 getFloatProp("carla.offRoadPenalty", config.offRoadPenalty()),
                 getFloatProp("carla.progressReward", config.progressReward()),
                 getIntProp("carla.actorsVehicles", String.valueOf(config.actorsVehicles())),
-                getIntProp("carla.actorsWalkers", String.valueOf(config.actorsWalkers())));
+                getIntProp("carla.actorsWalkers", String.valueOf(config.actorsWalkers())),
+                getBoolProp("carla.followEgoVehicle", String.valueOf(config.followEgoVehicle())),
+                getFloatProp("carla.spectatorDistance", config.spectatorDistance()),
+                getFloatProp("carla.spectatorHeight", config.spectatorHeight()),
+                CarlaActionSpace.of(getProperty("carla.actionSpace", actionSpace.name())));
+    }
+
+    /**
+     * The name of the algorithm of a run.
+     *
+     * <p>The name carries the variant of the agent, so the model of a variant
+     * does not overwrite the model of the baseline: the baseline is
+     * {@code carla_rainbow_dqn}, the variant with the fine-grained action set
+     * and the early fusion is {@code carla_rainbow_dqn_smooth_early}.</p>
+     *
+     * @param actionSpace the discrete action set of the environment
+     * @return the name of the algorithm
+     */
+    static String algorithmName(CarlaActionSpace actionSpace) {
+        var name = new StringBuilder("carla_rainbow_dqn");
+        if (actionSpace != CarlaActionSpace.BASIC) {
+            name.append('_').append(actionSpace.name().toLowerCase(Locale.ROOT));
+        }
+
+        return name.toString();
     }
 }
