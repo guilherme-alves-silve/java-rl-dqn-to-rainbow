@@ -2,6 +2,7 @@ package br.com.guialves.rflr.algorithms.buffer;
 
 import ai.djl.ndarray.NDArray;
 import ai.djl.ndarray.NDManager;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.*;
@@ -18,8 +19,10 @@ import static java.util.Objects.requireNonNull;
  * <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/01_dqn.py">rainbow-is-all-you-need/01_dqn.py</a>
  */
 @Slf4j
+@ToString
 public class ExperienceReplayBuffer implements IReplayBuffer {
 
+    @ToString.Exclude
     private final Experience[] experiences;
     private final NDManager subManager;
     private final ExperienceSampler sampler;

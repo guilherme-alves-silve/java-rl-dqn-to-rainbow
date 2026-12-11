@@ -18,6 +18,7 @@ import br.com.guialves.rflr.utils.VectorizedRunStats;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 import me.tongfei.progressbar.ProgressBar;
@@ -34,6 +35,7 @@ import static java.util.Objects.requireNonNull;
 
 @Slf4j
 @Accessors(fluent = true)
+@ToString
 public abstract class AbstractAgent implements IAgent {
 
     /**
@@ -516,28 +518,5 @@ public abstract class AbstractAgent implements IAgent {
     public void close() {
         onlineNet.close();
         targetNet.close();
-    }
-
-    @Override
-    public String toString() {
-        return new StringJoiner(", ", AbstractAgent.class.getSimpleName() + "[", "]")
-                .add("actionSpaceType=" + actionSpaceType)
-                .add("parent=" + parent)
-                .add("memLeakChecker=" + memLeakChecker)
-                .add("test=" + test)
-                .add("episodes=" + episodes)
-                .add("epsilon=" + epsilon)
-                .add("lastInfo=" + lastInfo)
-                .add("updateQTargetAtTimeN=" + updateQTargetAtTimeN)
-                .add("minEpsilon=" + minEpsilon)
-                .add("epsilonDecay=" + epsilonDecay)
-                .add("gamma=" + gamma)
-                .add("env=" + env)
-                .add("optimizer=" + optimizer)
-                .add("onlineNet=" + onlineNet)
-                .add("targetNet=" + targetNet)
-                .add("plotTrackers=" + plotTrackers)
-                .add("lastProgressUpdate=" + lastProgressUpdate)
-                .toString();
     }
 }

@@ -1,11 +1,15 @@
 package br.com.guialves.rflr.utils.datastructure;
 
+import lombok.ToString;
+
 import java.util.*;
 
 import static java.util.Objects.checkIndex;
 import static java.util.Objects.requireNonNull;
 
+@ToString
 public final class RingBuffer<E> extends AbstractQueue<E> {
+    @ToString.Exclude
     private final Object[] buffer;
     private int head;
     private int size;
@@ -18,6 +22,7 @@ public final class RingBuffer<E> extends AbstractQueue<E> {
         buffer = new Object[capacity];
     }
 
+    @ToString.Include
     public int capacity() {
         return buffer.length;
     }

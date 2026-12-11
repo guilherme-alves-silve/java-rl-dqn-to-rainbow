@@ -13,6 +13,7 @@ import ai.djl.training.ParameterStore;
 import br.com.guialves.rflr.algorithms.networks.layers.NoisyLayer;
 import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -31,6 +32,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
  *  <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/05_noisy_net.py">Python - Noisy Net</a>
  */
 @Slf4j
+@ToString
 public class NoisyQNetworkMLP implements INoisyNetwork {
 
     private boolean training;

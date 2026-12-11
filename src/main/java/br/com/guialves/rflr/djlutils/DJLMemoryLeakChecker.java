@@ -3,12 +3,14 @@ package br.com.guialves.rflr.djlutils;
 import ai.djl.ndarray.NDManager;
 import br.com.guialves.rflr.utils.datastructure.RingBuffer;
 import lombok.RequiredArgsConstructor;
+import lombok.ToString;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.getDebugDump;
 
+@ToString
 public class DJLMemoryLeakChecker {
 
     /**

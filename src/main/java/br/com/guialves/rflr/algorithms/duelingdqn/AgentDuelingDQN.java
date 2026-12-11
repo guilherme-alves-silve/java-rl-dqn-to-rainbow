@@ -10,6 +10,7 @@ import br.com.guialves.rflr.algorithms.networks.IDeepQNetwork;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.function.Supplier;
@@ -19,6 +20,7 @@ import static br.com.guialves.rflr.djlutils.DJLOptimizer.*;
 import static br.com.guialves.rflr.djlutils.DJLUtils.*;
 
 @Slf4j
+@ToString(callSuper = true)
 public class AgentDuelingDQN extends AbstractAgent {
 
     public AgentDuelingDQN(float epsilon,

@@ -13,6 +13,7 @@ import br.com.guialves.rflr.gymnasium4j.ActionSpaceType;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 import java.util.function.Supplier;
 
@@ -41,11 +42,14 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  * the categorical projection, the support vector and the distribution head are all in sync.
  */
 @Slf4j
+@ToString(callSuper = true)
 public class AgentC51NoisyNetDQNPER extends AbstractAgent {
 
     private static final float CLIP_GRAD_THRESHOLD = 10.0f;
 
+    @ToString.Exclude
     private final CategoricalQNoisyNetworkMLP onlineCatNoisyNet;
+    @ToString.Exclude
     private final CategoricalQNoisyNetworkMLP targetCatNoisyNet;
     private final NDManager subManager;
     private final NDArray atomsBroadcaster;

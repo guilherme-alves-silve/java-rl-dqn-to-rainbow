@@ -13,6 +13,7 @@ import ai.djl.nn.SequentialBlock;
 import ai.djl.training.ParameterStore;
 import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -24,6 +25,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.copy;
 import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
 
 @Slf4j
+@ToString
 public class DeepQNetworkCNN implements IDeepQNetwork {
 
     private boolean training;

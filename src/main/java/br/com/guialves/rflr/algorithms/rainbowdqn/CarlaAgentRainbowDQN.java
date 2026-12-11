@@ -9,6 +9,7 @@ import br.com.guialves.rflr.gymnasium4j.ActionSpaceType;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.ToString;
 
 import java.util.function.Supplier;
 
@@ -27,6 +28,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.AXIS_1;
  * {@code IEnv#actionSpaceSample()}, so the environment stays in charge of the
  * action space.</p>
  */
+@ToString(callSuper = true)
 public class CarlaAgentRainbowDQN extends AgentRainbowDQN {
 
     public CarlaAgentRainbowDQN(float epsilon,

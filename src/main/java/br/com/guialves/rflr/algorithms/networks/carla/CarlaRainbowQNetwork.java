@@ -20,6 +20,7 @@ import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.Cleanup;
 import lombok.Getter;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -47,6 +48,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  * prioritized replay, n-step returns, C51 projection) is reused as-is.</p>
  */
 @Slf4j
+@ToString
 public class CarlaRainbowQNetwork implements IRainbowQNetwork {
 
     private boolean training;

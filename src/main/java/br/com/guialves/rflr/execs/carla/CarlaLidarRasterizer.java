@@ -6,6 +6,7 @@ import ai.djl.ndarray.types.Shape;
 import org.bytedeco.javacpp.FloatPointer;
 import org.bytedeco.opencv.global.opencv_core;
 
+import javax.annotation.concurrent.NotThreadSafe;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -39,7 +40,7 @@ import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.namedAs;
  * OpenCV primitive and stays in Java. It reads the native memory through
  * the direct buffers, which costs no native call at all.</p>
  */
-
+@NotThreadSafe
 public class CarlaLidarRasterizer {
 
     private int capacity;

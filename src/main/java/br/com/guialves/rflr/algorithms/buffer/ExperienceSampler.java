@@ -1,8 +1,11 @@
 package br.com.guialves.rflr.algorithms.buffer;
 
+import lombok.ToString;
+
 import java.util.HashSet;
 import java.util.concurrent.ThreadLocalRandom;
 
+@ToString
 public class ExperienceSampler {
 
     public Experience[] sample(Experience[] buffer, int sampleSize, boolean replacement) {

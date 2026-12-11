@@ -15,6 +15,7 @@ import br.com.guialves.rflr.algorithms.networks.layers.NoisyLayer;
 import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.Getter;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 
@@ -35,6 +36,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
  */
 @Slf4j
 @Accessors(fluent = true)
+@ToString
 public class NoisyDuelingQNetworkMLP implements INoisyNetwork {
 
     private boolean training;

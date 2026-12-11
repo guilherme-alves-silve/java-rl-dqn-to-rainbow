@@ -1,5 +1,7 @@
 package br.com.guialves.rflr.datastructure;
 
+import lombok.ToString;
+
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -8,9 +10,11 @@ import java.util.concurrent.ThreadLocalRandom;
  *  <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/03_per.py">...</a>
  * @author Guilherme Alves Silveira
  */
+@ToString
 public class SumSegmentTree implements ISumSegmentTree {
 
     private final int size;
+    @ToString.Exclude
     private final Node root;
 
     public SumSegmentTree(int size) {
@@ -25,6 +29,7 @@ public class SumSegmentTree implements ISumSegmentTree {
     @Override
     public int size() { return size; }
 
+    @ToString.Include
     @Override
     public float sum() { return root.sum; }
 

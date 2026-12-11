@@ -12,6 +12,7 @@ import br.com.guialves.rflr.gymnasium4j.ActionSpaceType;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.function.Supplier;
@@ -38,11 +39,14 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  * the loss must be {@link CategoricalNLLPERLoss}; the networks must be {@link RainbowQNetworkMLP}.
  */
 @Slf4j
+@ToString(callSuper = true)
 public class AgentRainbowDQN extends AbstractAgent {
 
     private static final float CLIP_GRAD_THRESHOLD = 10.0f;
 
+    @ToString.Exclude
     private final IRainbowQNetwork onlineRainbowNet;
+    @ToString.Exclude
     private final IRainbowQNetwork targetRainbowNet;
     private final NDManager subManager;
     private final NDArray atomsBroadcaster;

@@ -14,6 +14,7 @@ import br.com.guialves.rflr.algorithms.networks.distributional.CategoricalBellma
 import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.Cleanup;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -38,6 +39,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  * <p>Default support: {@code Vmin = -10}, {@code Vmax = 10}, {@code atoms = 51}.
  */
 @Slf4j
+@ToString
 public class CategoricalQNetworkMLP implements ICategoricalNetwork {
 
     private boolean training;

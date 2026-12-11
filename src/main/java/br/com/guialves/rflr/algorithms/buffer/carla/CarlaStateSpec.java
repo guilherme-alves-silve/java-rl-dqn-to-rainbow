@@ -145,7 +145,7 @@ public record CarlaStateSpec(int imageChannels,
 
     @Override
     public String toString() {
-        return "CarlaStateSpec{image=%dx%dx%d, lidar=%dx%dx%d, sensor=%d, total=%d}".formatted(
+        return "CarlaStateSpec(image=%dx%dx%d, lidar=%dx%dx%d, sensor=%d, total=%d)".formatted(
                 imageChannels, imageHeight, imageWidth,
                 lidarChannels, lidarHeight, lidarWidth,
                 sensorChannels, totalSize());

@@ -1,6 +1,7 @@
 package br.com.guialves.rflr.utils.dataviz;
 
 import ai.djl.ndarray.NDManager;
+import lombok.ToString;
 import me.tongfei.progressbar.ProgressBar;
 
 import java.util.ArrayList;
@@ -8,11 +9,16 @@ import java.util.List;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.managedArrayCount;
 
+@ToString
 public class PlotTrackers {
 
+    @ToString.Exclude
     private final List<Float> episodeEpsilons;
+    @ToString.Exclude
     private final List<Float> meanEpisodeRewards;
+    @ToString.Exclude
     private final List<Float> meanEpisodeLoss;
+    @ToString.Exclude
     private final List<Long> episodeElapsedTimes;
     private final int framesToCalcMemResources;
     private final String algorithmName;

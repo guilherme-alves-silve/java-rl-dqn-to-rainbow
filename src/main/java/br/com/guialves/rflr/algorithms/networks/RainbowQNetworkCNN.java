@@ -19,13 +19,13 @@ import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.Cleanup;
 import lombok.Getter;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.StringJoiner;
 import java.util.function.UnaryOperator;
 
 import static br.com.guialves.rflr.algorithms.networks.distributional.CategoricalBellmanProjection.*;
@@ -49,6 +49,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  */
 @Slf4j
 @Accessors(fluent = true)
+@ToString
 public class RainbowQNetworkCNN implements IRainbowQNetwork {
 
     private boolean training;
@@ -298,24 +299,5 @@ public class RainbowQNetworkCNN implements IRainbowQNetwork {
     public NDArray newAtomsBroadcaster(NDManager external) {
         return external.ones(new Shape(1, 1, atoms))
                 .stopGradient();
-    }
-
-    @Override
-    public String toString() {
-        return new StringJoiner(", ", RainbowQNetworkCNN.class.getSimpleName() + "[", "]")
-                .add("training=" + training)
-                .add("subManager=" + subManager)
-                .add("channels=" + channels)
-                .add("observations=" + observations)
-                .add("actions=" + actions)
-                .add("atoms=" + atoms)
-                .add("catProj=" + catProj)
-                .add("duelingType=" + duelingType)
-                .add("noisyLayers=" + noisyLayers)
-                .add("model=" + model)
-                .add("net=" + net)
-                .add("parameterStore=" + parameterStore)
-                .add("support=" + support)
-                .toString();
     }
 }

@@ -13,6 +13,7 @@ import ai.djl.training.ParameterStore;
 import ai.djl.util.PairList;
 import br.com.guialves.rflr.algorithms.buffer.carla.CarlaStateSpec;
 import lombok.NonNull;
+import lombok.ToString;
 
 import static br.com.guialves.rflr.djlutils.DJLLayers.conv2d;
 import static br.com.guialves.rflr.djlutils.DJLLayers.linear;
@@ -40,6 +41,7 @@ import static br.com.guialves.rflr.djlutils.DJLLayers.linear;
  * with column slices. This keeps the whole reinforcement-learning pipeline
  * (buffer, prioritized replay, n-step, C51, dueling, noisy nets) untouched.</p>
  */
+@ToString(callSuper = false)
 public class CarlaMultiBranchBlock extends AbstractBlock {
 
     public static final int DEFAULT_BRANCH_FEATURES = 32;
@@ -176,10 +178,5 @@ public class CarlaMultiBranchBlock extends AbstractBlock {
      */
     public CarlaStateSpec spec() {
         return spec;
-    }
-
-    @Override
-    public String toString() {
-        return "CarlaMultiBranchBlock{%s, features=%d}".formatted(spec, branchFeatures);
     }
 }

@@ -1,6 +1,7 @@
 package br.com.guialves.rflr.algorithms.buffer;
 
 import ai.djl.ndarray.NDManager;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayDeque;
@@ -19,6 +20,7 @@ import static java.util.Objects.requireNonNull;
  * <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/01_dqn.py">rainbow-is-all-you-need/01_dqn.py</a>
  */
 @Slf4j
+@ToString(callSuper = true)
 public class NStepExperienceReplayBuffer extends ExperienceReplayBuffer implements INStepBuffer {
 
     private final int nStep;
@@ -28,6 +30,7 @@ public class NStepExperienceReplayBuffer extends ExperienceReplayBuffer implemen
      * environments in lockstep, so the n-step window of one environment must not
      * be mixed with the window of another one.
      */
+    @ToString.Exclude
     private final Map<Integer, Deque<Experience>> nStepDeques;
 
     public NStepExperienceReplayBuffer(int capacity,
@@ -110,5 +113,16 @@ public class NStepExperienceReplayBuffer extends ExperienceReplayBuffer implemen
         super.close();
         nStepDeques.values().forEach(nStepDeque -> nStepDeque.forEach(Experience::close));
         nStepDeques.clear();
+    }
+
+    /**
+     * The number of environments with an open n-step window. The experiences themselves
+     * are not printed: each one carries the whole observation.
+     *
+     * @return the number of open n-step windows
+     */
+    @ToString.Include
+    public int nStepDequeCount() {
+        return nStepDeques.size();
     }
 }

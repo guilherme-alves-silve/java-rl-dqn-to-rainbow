@@ -6,6 +6,7 @@ import ai.djl.ndarray.types.DataType;
 import br.com.guialves.rflr.datastructure.MinSegmentTree;
 import br.com.guialves.rflr.datastructure.SumSegmentTree;
 import lombok.NonNull;
+import lombok.ToString;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.*;
 import static br.com.guialves.rflr.djlutils.DJLUtils.djlMapToFloat32;
@@ -26,11 +27,13 @@ import static java.util.Arrays.stream;
  *  @see <a href="https://arxiv.org/abs/1511.05952">Prioritized Experience Replay</a>
  *  @see <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/03_per.py">PER Python implementation</a>
  */
+@ToString
 public class PrioritizedReplayBuffer implements IPrioritizedBuffer {
 
     public static final float DEFAULT_ALPHA = 0.2f;
     public static final float DEFAULT_BETA = 0.6f;
 
+    @ToString.Exclude
     private final Experience[] experiences;
     private final NDManager subManager;
     private final int capacity;

@@ -6,16 +6,17 @@ import ai.djl.ndarray.types.Shape;
 import br.com.guialves.rflr.djlutils.DJLMemoryManagement;
 import lombok.Cleanup;
 import lombok.Getter;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 
 import java.util.Arrays;
-import java.util.StringJoiner;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.namedAs;
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.subMgr;
 import static br.com.guialves.rflr.djlutils.DJLUtils.*;
 
 @Accessors(fluent = true)
+@ToString
 public class CategoricalBellmanProjection {
 
     public static final int N_ATOMS = 51;
@@ -124,17 +125,5 @@ public class CategoricalBellmanProjection {
 
         var massDistTarget = namedAs(sub.create(massDist, new Shape(batchSize, SELECTED_ACTION_PER_BATCH, atoms)), "b-mass-dist");
         return sub.ret(massDistTarget);
-    }
-
-    @Override
-    public String toString() {
-        return new StringJoiner(", ", CategoricalBellmanProjection.class.getSimpleName() + "[", "]")
-                .add("atoms=" + atoms)
-                .add("vMin=" + vMin)
-                .add("vMax=" + vMax)
-                .add("zDelta=" + zDelta)
-                .add("supportVectorZ=" + Arrays.toString(supportVectorZ))
-                .add("expectedShape=" + expectedShape)
-                .toString();
     }
 }

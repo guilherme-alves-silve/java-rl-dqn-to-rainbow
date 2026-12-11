@@ -23,6 +23,10 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.AXIS_0;
  */
 public class CarlaStatePacker {
 
+    private CarlaStatePacker() {
+        throw new IllegalStateException("No CarlaStatePacker!");
+    }
+
     /**
      * Packs a {@link CarlaState} into a single flat vector.
      *

@@ -7,6 +7,7 @@ import ai.djl.ndarray.NDManager;
 import ai.djl.ndarray.index.NDIndex;
 import lombok.Getter;
 import lombok.NonNull;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 
@@ -38,6 +39,7 @@ import static java.util.Objects.requireNonNull;
  */
 @Slf4j
 @Accessors(fluent = true)
+@ToString
 public class NEnvReplayBuffer implements IPrioritizedBuffer, INStepBuffer {
 
     private final Map<Integer, IReplayBuffer> envNumberAndReplayBuffer;

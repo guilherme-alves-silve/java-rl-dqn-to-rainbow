@@ -3,6 +3,7 @@ package br.com.guialves.rflr.algorithms.buffer;
 import ai.djl.ndarray.NDArray;
 import br.com.guialves.rflr.gymnasium4j.ActionSpaceType.ActionResult;
 import lombok.Getter;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.duplicateToCpu;
@@ -24,6 +25,7 @@ import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.namedAs;
  */
 @Getter
 @Accessors(fluent = true)
+@ToString
 public class Experience implements AutoCloseable {
 
     private final int envNumber;

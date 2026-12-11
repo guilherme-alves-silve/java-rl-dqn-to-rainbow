@@ -13,6 +13,7 @@ import br.com.guialves.rflr.algorithms.networks.layers.DuelingType;
 import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.NonNull;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -31,6 +32,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
  * <a href="https://d2l.djl.ai/chapter_multilayer-perceptrons/mlp-djl.html">Multilayer Perceptrons</a>
  */
 @Slf4j
+@ToString
 public class DuelingQNetworkMLP implements IDeepQNetwork {
 
     private boolean training;

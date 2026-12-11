@@ -1,14 +1,18 @@
 package br.com.guialves.rflr.datastructure;
 
+import lombok.ToString;
+
 /**
  * Implementation based on the tutorial "AlgorithmsThread 3: Segment Trees" and "Rainbow in All You Need":
  *  <a href="https://www.youtube.com/watch?v=QvgpIX4_vyA&t=70s">...</a>
  *  <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/03_per.py">...</a>
  * @author Guilherme Alves Silveira
  */
+@ToString
 public class MinSegmentTree {
 
     private final int size;
+    @ToString.Exclude
     private final Node root;
 
     public MinSegmentTree(int size) {
@@ -22,6 +26,7 @@ public class MinSegmentTree {
 
     public int size() { return size; }
 
+    @ToString.Include
     public float min() { return root.min; }
 
     public void update(int idx, float value) {
