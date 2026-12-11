@@ -8,6 +8,9 @@ import lombok.Cleanup;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 
+import java.util.Arrays;
+import java.util.StringJoiner;
+
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.namedAs;
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.subMgr;
 import static br.com.guialves.rflr.djlutils.DJLUtils.*;
@@ -119,7 +122,19 @@ public class CategoricalBellmanProjection {
             }
         }
 
-        var massDistTarget = DJLMemoryManagement.namedAs(sub.create(massDist, new Shape(batchSize, SELECTED_ACTION_PER_BATCH, atoms)), "b-mass-dist");
+        var massDistTarget = namedAs(sub.create(massDist, new Shape(batchSize, SELECTED_ACTION_PER_BATCH, atoms)), "b-mass-dist");
         return sub.ret(massDistTarget);
+    }
+
+    @Override
+    public String toString() {
+        return new StringJoiner(", ", CategoricalBellmanProjection.class.getSimpleName() + "[", "]")
+                .add("atoms=" + atoms)
+                .add("vMin=" + vMin)
+                .add("vMax=" + vMax)
+                .add("zDelta=" + zDelta)
+                .add("supportVectorZ=" + Arrays.toString(supportVectorZ))
+                .add("expectedShape=" + expectedShape)
+                .toString();
     }
 }

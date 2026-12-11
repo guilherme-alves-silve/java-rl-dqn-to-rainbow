@@ -34,7 +34,7 @@ import static java.lang.System.getProperty;
 public class AgentCNNRainbowDQNMain {
 
     private static final String ENV_NAME = "ALE/Galaxian-v5";
-    private static final String ALGORITHM_NAME = "galaxian_cnn_dqn";
+    private static final String ALGORITHM_NAME = "galaxian_rainbow_cnn_dqn";
     private static final int OBSERVATIONS = 84;
     private static final int CHANNELS = 4;
     private static final int ACTIONS = 6;

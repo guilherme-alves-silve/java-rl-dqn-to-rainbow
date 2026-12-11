@@ -517,4 +517,27 @@ public abstract class AbstractAgent implements IAgent {
         onlineNet.close();
         targetNet.close();
     }
+
+    @Override
+    public String toString() {
+        return new StringJoiner(", ", AbstractAgent.class.getSimpleName() + "[", "]")
+                .add("actionSpaceType=" + actionSpaceType)
+                .add("parent=" + parent)
+                .add("memLeakChecker=" + memLeakChecker)
+                .add("test=" + test)
+                .add("episodes=" + episodes)
+                .add("epsilon=" + epsilon)
+                .add("lastInfo=" + lastInfo)
+                .add("updateQTargetAtTimeN=" + updateQTargetAtTimeN)
+                .add("minEpsilon=" + minEpsilon)
+                .add("epsilonDecay=" + epsilonDecay)
+                .add("gamma=" + gamma)
+                .add("env=" + env)
+                .add("optimizer=" + optimizer)
+                .add("onlineNet=" + onlineNet)
+                .add("targetNet=" + targetNet)
+                .add("plotTrackers=" + plotTrackers)
+                .add("lastProgressUpdate=" + lastProgressUpdate)
+                .toString();
+    }
 }
