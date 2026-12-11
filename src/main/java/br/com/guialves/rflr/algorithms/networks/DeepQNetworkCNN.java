@@ -11,7 +11,9 @@ import ai.djl.nn.Block;
 import ai.djl.nn.Blocks;
 import ai.djl.nn.SequentialBlock;
 import ai.djl.training.ParameterStore;
+import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -23,6 +25,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.copy;
 import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
 
 @Slf4j
+@ToString
 public class DeepQNetworkCNN implements IDeepQNetwork {
 
     private boolean training;
@@ -57,9 +60,8 @@ public class DeepQNetworkCNN implements IDeepQNetwork {
         this.prefix = prefix;
         this.subManager = subMgr(parent, getClass());
         this.model = newModel(getClass(), subManager.getDevice());
-        this.net = new SequentialBlock();
-
-        net.add(conv2d(32, 8, 4))
+        this.net = new SequentialBlock()
+                .add(conv2d(32, 8, 4))
                 .add(Activation::relu)
                 .add(conv2d(64, 4, 2))
                 .add(Activation::relu)
@@ -76,7 +78,7 @@ public class DeepQNetworkCNN implements IDeepQNetwork {
 
         if (modelPath != null) {
             log.info("Loading model: {}, {}", modelPath, prefix);
-            model.load(modelPath, prefix);
+            ModelPathResolver.load(model, modelPath, prefix);
             this.training = false;
         } else {
             // Atari input: (batch, channels, height, width)
@@ -90,7 +92,7 @@ public class DeepQNetworkCNN implements IDeepQNetwork {
 
     @Override
     public NDList forward(NDList input) {
-        return safeForwardSingle(subManager, net, parameterStore, input, training);
+        return safeForwardSingleFloat(subManager, net, parameterStore, input, training);
     }
 
     @Override
@@ -128,7 +130,7 @@ public class DeepQNetworkCNN implements IDeepQNetwork {
     public IDeepQNetwork clone() {
         var cloned = new DeepQNetworkCNN(channels, observations, actions,
                                          modelPath, prefix, subManager.getParentManager());
-        setName(cloned.subManager, "clone");
+        namedAs(cloned.subManager, "clone");
         copy(model.getBlock(), cloned.model.getBlock());
         return cloned;
     }

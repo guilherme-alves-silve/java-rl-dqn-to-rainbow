@@ -11,7 +11,9 @@ import ai.djl.nn.Block;
 import ai.djl.nn.SequentialBlock;
 import ai.djl.training.ParameterStore;
 import br.com.guialves.rflr.algorithms.networks.layers.NoisyLayer;
+import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -30,6 +32,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
  *  <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/05_noisy_net.py">Python - Noisy Net</a>
  */
 @Slf4j
+@ToString
 public class NoisyQNetworkMLP implements INoisyNetwork {
 
     private boolean training;
@@ -58,8 +61,8 @@ public class NoisyQNetworkMLP implements INoisyNetwork {
         this.subManager = subMgr(parent, getClass());
         this.noisyLayers = new ArrayList<>();
         this.model = newModel(getClass(), subManager.getDevice());
-        this.net = new SequentialBlock();
-        net.add(linear(128))
+        this.net = new SequentialBlock()
+           .add(linear(128))
            .add(Activation::relu)
            .add(addAndGet(noisyLayers, noisyLayer(128)))
            .add(Activation::relu)
@@ -69,7 +72,7 @@ public class NoisyQNetworkMLP implements INoisyNetwork {
         this.parameterStore = new ParameterStore(subManager, false);
         if (modelPath != null) {
             log.info("Loading model: {}, {}", modelPath, prefix);
-            model.load(modelPath, prefix);
+            ModelPathResolver.load(model, modelPath, prefix);
             this.training = false;
         } else {
             net.initialize(subManager, DataType.FLOAT32, new Shape(1, observations));
@@ -117,7 +120,7 @@ public class NoisyQNetworkMLP implements INoisyNetwork {
     @Override
     public IDeepQNetwork clone() {
         var cloned = new NoisyQNetworkMLP(observations, actions, subManager.getParentManager());
-        setName(cloned.subManager, "clone");
+        namedAs(cloned.subManager, "clone");
         copy(model.getBlock(), cloned.model.getBlock());
         return cloned;
     }

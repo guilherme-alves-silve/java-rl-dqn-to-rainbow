@@ -1,15 +1,14 @@
 package br.com.guialves.rflr.algorithms.buffer;
 
-import ai.djl.Device;
 import ai.djl.ndarray.NDArray;
 import ai.djl.ndarray.NDManager;
 import ai.djl.ndarray.types.DataType;
 import br.com.guialves.rflr.datastructure.MinSegmentTree;
 import br.com.guialves.rflr.datastructure.SumSegmentTree;
 import lombok.NonNull;
+import lombok.ToString;
 
-import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.release;
-import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.subMgr;
+import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.*;
 import static br.com.guialves.rflr.djlutils.DJLUtils.djlMapToFloat32;
 import static br.com.guialves.rflr.djlutils.DJLUtils.djlMapToLong;
 import static br.com.guialves.rflr.djlutils.DJLUtils.toFloatArray;
@@ -28,16 +27,16 @@ import static java.util.Arrays.stream;
  *  @see <a href="https://arxiv.org/abs/1511.05952">Prioritized Experience Replay</a>
  *  @see <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/03_per.py">PER Python implementation</a>
  */
-public class PrioritizedReplayBuffer implements IReplayBuffer {
+@ToString
+public class PrioritizedReplayBuffer implements IPrioritizedBuffer {
 
     public static final float DEFAULT_ALPHA = 0.2f;
     public static final float DEFAULT_BETA = 0.6f;
-    public static final float MIN_PRIORITY = 0.000_000_001f;
 
+    @ToString.Exclude
     private final Experience[] experiences;
     private final NDManager subManager;
     private final int capacity;
-    private final Device device;
     private int size;
     private int pos;
     private float maxPriority;
@@ -53,8 +52,7 @@ public class PrioritizedReplayBuffer implements IReplayBuffer {
         if (alpha <= 0 || alpha > 1) throw new IllegalArgumentException("alpha must be between range (0, 1]: " + alpha);
         this.capacity = capacity;
         this.experiences = new Experience[capacity];
-        this.subManager = subMgr(parent, getClass());
-        this.device = parent.getDevice();
+        this.subManager = subMgrInCPU(parent, getClass());
         this.sumSegmentTree = new SumSegmentTree(this.capacity);
         this.minSegmentTree = new MinSegmentTree(this.capacity);
         this.pos = 0;
@@ -65,8 +63,7 @@ public class PrioritizedReplayBuffer implements IReplayBuffer {
     @Override
     public void store(Experience exp) {
 
-        exp.state().attach(subManager);
-        exp.nextState().attach(subManager);
+        keepAlive(exp);
 
         if (size < capacity) ++size;
         var oldExp = experiences[pos];
@@ -76,6 +73,26 @@ public class PrioritizedReplayBuffer implements IReplayBuffer {
         minSegmentTree.update(pos, defaultPriority);
         if (oldExp != null) oldExp.close();
         pos = (pos + 1) % experiences.length;
+    }
+
+    /**
+     * Moves the arrays of the experience to the manager of the buffer.
+     *
+     * <p>The arrays of an experience are created as copies of the observations, and
+     * {@code NDArray.toDevice} puts the copy in a sub manager of the <b>origin</b> manager
+     * of the source array. In the vectorized training loop the origin is the per-step
+     * manager ({@code sub-vectorized-step}), which is closed at the end of the step: an
+     * experience that is not re-parented dies with it, and the n-step buffer, which keeps
+     * the raw experiences for {@code nStep} steps, would later read a released array.</p>
+     *
+     * <p>Re-parenting to the manager of the buffer makes the buffer the owner of the
+     * arrays: they live as long as the experience is in the buffer.</p>
+     *
+     * @param exp the experience to keep alive
+     */
+    protected void keepAlive(Experience exp) {
+        transferFromTempOwner(exp.state(), subManager);
+        transferFromTempOwner(exp.nextState(), subManager);
     }
 
     @Override
@@ -112,11 +129,12 @@ public class PrioritizedReplayBuffer implements IReplayBuffer {
     }
 
     @Override
-    public VecExperience sample(int batchSize) {
+    public PrioritizedVecExperience sample(int batchSize) {
         return sample(batchSize, DEFAULT_BETA);
     }
 
-    public VecExperience sample(int batchSize, float beta) {
+    @Override
+    public PrioritizedVecExperience sample(int batchSize, float beta) {
         if (!enough(batchSize)) return null;
 
         var sub = subMgr(subManager, "prioritized-sample");
@@ -128,9 +146,10 @@ public class PrioritizedReplayBuffer implements IReplayBuffer {
         var rewards = djlMapToFloat32(sub, batch, Experience::reward);
         var nextStates = newAttachedList(sub, batch, exp -> exp.nextState().duplicate());
         var dones = djlMapToFloat32(sub, batch, exp -> exp.done() ? 1 : 0);
+        // TODO: Correct term or trunc bias
         var weights = calculateWeights(sub, bufferIndexes, beta);
 
-        return new VecExperience(
+        return new PrioritizedVecExperience(
                 sub,
                 states,
                 actions,
@@ -165,15 +184,14 @@ public class PrioritizedReplayBuffer implements IReplayBuffer {
         float pMin = Math.max(minSegmentTree.min() / sum, MIN_PRIORITY);
         int count = minSegmentTree.size();
         float maxISWeight = (float) Math.pow(count * pMin, -beta);
-        return sub.create(stream(bufferIndexes)
+        return namedAs(sub.create(stream(bufferIndexes)
                 .mapToDouble(idx -> {
                     float pSample = sumSegmentTree.get(idx) / sum;
                     return Math.pow(count * pSample, -beta) / maxISWeight;
                 })
                 .toArray())
                 .toType(DataType.FLOAT32, false)
-                .expandDims(1)
-                .toDevice(device, false);
+                .expandDims(1), "prio-calc-wei");
     }
 
     /**
@@ -222,21 +240,6 @@ public class PrioritizedReplayBuffer implements IReplayBuffer {
 
     int pos() {
         return pos;
-    }
-
-    public record VecExperience(NDManager sub,
-                                NDArray states,
-                                NDArray actions,
-                                NDArray rewards,
-                                NDArray nextStates,
-                                NDArray dones,
-                                NDArray weights,
-                                int[] bufferIndexes) implements IVecExperience {
-
-        @Override
-        public void close() {
-            sub.close();
-        }
     }
 
     @Override

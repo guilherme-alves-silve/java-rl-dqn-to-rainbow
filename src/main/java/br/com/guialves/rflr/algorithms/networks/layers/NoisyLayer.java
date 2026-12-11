@@ -9,6 +9,7 @@ import ai.djl.nn.core.Linear;
 import ai.djl.training.ParameterStore;
 import ai.djl.util.PairList;
 import lombok.Cleanup;
+import lombok.ToString;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.subMgr;
 
@@ -64,6 +65,7 @@ import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.subMgr;
  *  <a href="https://arxiv.org/abs/1706.10295">Noisy Networks for Exploration</a>.
  *  <a href="https://molab.marimo.io/github/Curt-Park/rainbow-is-all-you-need/blob/master/05_noisy_net.py">Python - Noisy Net</a>
  */
+@ToString(callSuper = false)
 public class NoisyLayer extends AbstractBlock implements AutoCloseable {
 
     private static final byte VERSION = 1;
@@ -73,10 +75,15 @@ public class NoisyLayer extends AbstractBlock implements AutoCloseable {
     }
 
     private final int outFeatures;
+    @ToString.Exclude
     private final Parameter weightMu;
+    @ToString.Exclude
     private final Parameter weightSigma;
+    @ToString.Exclude
     private final Parameter biasMu;
+    @ToString.Exclude
     private final Parameter biasSigma;
+    @ToString.Exclude
     private FactorizedNoise.Noise noise;
 
     public NoisyLayer(int outFeatures) {
@@ -117,11 +124,11 @@ public class NoisyLayer extends AbstractBlock implements AutoCloseable {
         if (training) {
             int inFeatures = (int) input.getShape().getLastDimension();
             ensureNoiseIsSampled(input.getManager(), inFeatures, outFeatures);
-            // w = \mu^w + \sigma^w \odot \epsilon^w
+            // w = μʷ + σʷ ⊙ εʷ
             var w = wMu.add(wSigma.mul(noise.epsWeight()));
-            // b = \mu^b + \sigma^b \odot \epsilon^b
+            // b = μᵇ + σᵇ ⊙ εᵇ
             var b = bMu.add(bSigma.mul(noise.epsBias()));
-            // y = w \cdot x + b, in ML is, x \cdot w + b
+            // y = w · x + b, in ML is x · w + b
             return Linear.linear(input, w, b);
         }
 
@@ -175,5 +182,27 @@ public class NoisyLayer extends AbstractBlock implements AutoCloseable {
     @Override
     public void close() {
         this.resetNoise();
+    }
+
+    /**
+     * The shapes of the four noisy parameters, since {@link Parameter} has no meaningful
+     * {@code toString()} and would be printed as an object hash.
+     *
+     * @return the shapes of the noisy parameters
+     */
+    @ToString.Include
+    public String parameterShapes() {
+        return "mu=" + weightMu.getShape() +
+                ", sigma=" + weightSigma.getShape() +
+                ", biasMu=" + biasMu.getShape() +
+                ", biasSigma=" + biasSigma.getShape();
+    }
+
+    /**
+     * @return true when a noise sample was drawn and is still alive
+     */
+    @ToString.Include
+    public boolean noiseSampled() {
+        return noise != null;
     }
 }

@@ -12,8 +12,10 @@ import ai.djl.training.ParameterStore;
 import br.com.guialves.rflr.algorithms.networks.layers.DuelingLayer;
 import br.com.guialves.rflr.algorithms.networks.layers.DuelingType;
 import br.com.guialves.rflr.algorithms.networks.layers.NoisyLayer;
+import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.Getter;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 
@@ -34,6 +36,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
  */
 @Slf4j
 @Accessors(fluent = true)
+@ToString
 public class NoisyDuelingQNetworkMLP implements INoisyNetwork {
 
     private boolean training;
@@ -99,7 +102,7 @@ public class NoisyDuelingQNetworkMLP implements INoisyNetwork {
         this.parameterStore = new ParameterStore(subManager, false);
         if (modelPath != null) {
             log.info("Loading model: {}, {}", modelPath, prefix);
-            model.load(modelPath, prefix);
+            ModelPathResolver.load(model, modelPath, prefix);
             this.training = false;
         } else {
             net.initialize(subManager, DataType.FLOAT32, new Shape(1, observations));
@@ -152,7 +155,7 @@ public class NoisyDuelingQNetworkMLP implements INoisyNetwork {
     @Override
     public IDeepQNetwork clone() {
         var cloned = new NoisyDuelingQNetworkMLP(observations, actions, subManager.getParentManager(), duelingType);
-        setName(cloned.subManager, "clone");
+        namedAs(cloned.subManager, "clone");
         copy(model.getBlock(), cloned.model.getBlock());
         return cloned;
     }

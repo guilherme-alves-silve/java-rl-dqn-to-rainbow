@@ -16,7 +16,7 @@
     <maven.compiler.source>25</maven.compiler.source>
     <maven.compiler.target>25</maven.compiler.target>
     <maven.compiler.release>25</maven.compiler.release>
-    <djl.version>0.36.0</djl.version>
+    <djl.version>0.40.0</djl.version>
     <djl.native.version>2.5.1</djl.native.version>
     <mockito.version>5.21.0</mockito.version>
     <bytebuddy.version>1.17.7</bytebuddy.version>
@@ -27,8 +27,12 @@
     <assertj.version>3.27.7</assertj.version>
     <progressbar.version>0.10.2</progressbar.version>
     <tablesaw.version>0.44.4</tablesaw.version>
-    <carla.version>0.2.0</carla.version>
+    <carla.version>0.3.0</carla.version>
     <os-maven-plugin.version>1.7.1</os-maven-plugin.version>
+    <junit.version>6.0.3</junit.version>
+    <mlflow.version>3.11.1</mlflow.version>
+    <testcontainers.version>2.0.5</testcontainers.version>
+    <apache.text.version>1.15.0</apache.text.version>
   </properties>
 
   <dependencyManagement>
@@ -53,10 +57,23 @@
     </dependency>
 
     <dependency>
+      <groupId>org.mlflow</groupId>
+      <artifactId>mlflow-client</artifactId>
+      <version>${mlflow.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>org.testng</groupId>
+          <artifactId>testng</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+
+    <dependency>
       <groupId>tech.tablesaw</groupId>
       <artifactId>tablesaw-core</artifactId>
       <version>${tablesaw.version}</version>
     </dependency>
+
     <dependency>
       <groupId>tech.tablesaw</groupId>
       <artifactId>tablesaw-jsplot</artifactId>
@@ -68,6 +85,7 @@
       <artifactId>javacv-platform</artifactId>
       <version>${javacpp.version}</version>
     </dependency>
+
     <!-- Source: https://mvnrepository.com/artifact/org.bytedeco/cpython-platform -->
     <dependency>
       <groupId>org.bytedeco</groupId>
@@ -92,6 +110,14 @@
       <artifactId>carla-simulator-javacpp</artifactId>
       <version>${carla.version}</version>
       <classifier>${os.detected.classifier}</classifier>
+    </dependency>
+
+    <!-- Source: https://mvnrepository.com/artifact/org.apache.commons/commons-text -->
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-text</artifactId>
+      <version>${apache.text.version}</version>
+      <scope>compile</scope>
     </dependency>
 
     <!-- Source: https://mvnrepository.com/artifact/ai.djl/api -->
@@ -148,6 +174,14 @@
       <version>1.5.27</version>
     </dependency>
 
+    <!-- Source: https://mvnrepository.com/artifact/org.testcontainers/testcontainers -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers</artifactId>
+      <version>${testcontainers.version}</version>
+      <scope>test</scope>
+    </dependency>
+
     <dependency>
       <groupId>org.mockito</groupId>
       <artifactId>mockito-core</artifactId>
@@ -178,13 +212,8 @@
 
     <dependency>
       <groupId>org.junit.jupiter</groupId>
-      <artifactId>junit-jupiter-api</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <!-- Optionally: parameterized tests support -->
-    <dependency>
-      <groupId>org.junit.jupiter</groupId>
-      <artifactId>junit-jupiter-params</artifactId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
       <scope>test</scope>
     </dependency>
 

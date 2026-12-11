@@ -6,13 +6,13 @@ import ai.djl.training.loss.Loss;
 import ai.djl.training.optimizer.Optimizer;
 import br.com.guialves.rflr.algorithms.AbstractAgent;
 import br.com.guialves.rflr.algorithms.buffer.IReplayBuffer;
-import br.com.guialves.rflr.algorithms.networks.CategoricalQNetworkMLP;
 import br.com.guialves.rflr.algorithms.networks.CategoricalQNoisyNetworkMLP;
 import br.com.guialves.rflr.algorithms.networks.IDeepQNetwork;
 import br.com.guialves.rflr.gymnasium4j.ActionSpaceType;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.function.Supplier;
@@ -42,11 +42,14 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.N_BATCH;
  * the categorical projection, the support vector and the distribution head are all in sync.
  */
 @Slf4j
+@ToString(callSuper = true)
 public class AgentC51NoisyNetDQN extends AbstractAgent {
 
     private static final float CLIP_GRAD_THRESHOLD = 10.0f;
 
+    @ToString.Exclude
     private final CategoricalQNoisyNetworkMLP onlineCatNoisyNet;
+    @ToString.Exclude
     private final CategoricalQNoisyNetworkMLP targetCatNoisyNet;
     private final NDArray atomsBroadcaster;
     private final NDManager subManager;

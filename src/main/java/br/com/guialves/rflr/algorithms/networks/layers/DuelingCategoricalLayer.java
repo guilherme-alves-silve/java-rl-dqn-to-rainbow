@@ -6,10 +6,13 @@ import ai.djl.nn.SequentialBlock;
 import ai.djl.training.ParameterStore;
 import ai.djl.util.PairList;
 
+import lombok.ToString;
+
 import java.util.function.Consumer;
 
 import static br.com.guialves.rflr.djlutils.DJLUtils.N_BATCH;
 
+@ToString(callSuper = true)
 public class DuelingCategoricalLayer extends DuelingLayer {
 
     private final int atoms;

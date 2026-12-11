@@ -5,16 +5,14 @@ import ai.djl.ndarray.NDManager;
 import ai.djl.training.loss.Loss;
 import ai.djl.training.optimizer.Optimizer;
 import br.com.guialves.rflr.algorithms.AbstractAgent;
-import br.com.guialves.rflr.algorithms.buffer.IReplayBuffer;
-import br.com.guialves.rflr.algorithms.buffer.NStepPrioritizedReplayBuffer;
-import br.com.guialves.rflr.algorithms.buffer.PrioritizedReplayBuffer;
+import br.com.guialves.rflr.algorithms.buffer.*;
 import br.com.guialves.rflr.algorithms.c51dqn.CategoricalNLLPERLoss;
-import br.com.guialves.rflr.algorithms.networks.IDeepQNetwork;
-import br.com.guialves.rflr.algorithms.networks.RainbowQNetworkMLP;
+import br.com.guialves.rflr.algorithms.networks.*;
 import br.com.guialves.rflr.gymnasium4j.ActionSpaceType;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.function.Supplier;
@@ -41,12 +39,15 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  * the loss must be {@link CategoricalNLLPERLoss}; the networks must be {@link RainbowQNetworkMLP}.
  */
 @Slf4j
+@ToString(callSuper = true)
 public class AgentRainbowDQN extends AbstractAgent {
 
     private static final float CLIP_GRAD_THRESHOLD = 10.0f;
 
-    private final RainbowQNetworkMLP onlineRainbowNet;
-    private final RainbowQNetworkMLP targetRainbowNet;
+    @ToString.Exclude
+    private final IRainbowQNetwork onlineRainbowNet;
+    @ToString.Exclude
+    private final IRainbowQNetwork targetRainbowNet;
     private final NDManager subManager;
     private final NDArray atomsBroadcaster;
     private final float initialBeta;
@@ -67,13 +68,13 @@ public class AgentRainbowDQN extends AbstractAgent {
         super(epsilon, updateQTargetAtTimeN, minEpsilon, epsilonDecay,
                 gamma, env, optimizer, parent,
                 networkFactory, plotTrackers, debugMemoryLeak);
-        if (!(onlineNet instanceof RainbowQNetworkMLP)) {
-            throw new IllegalArgumentException("Invalid network type! Must be of type NoisyDuelingQNetworkMLP!");
+        if (!(onlineNet instanceof IRainbowQNetwork)) { // TODO: Refactor, accept interface
+            throw new IllegalArgumentException("Invalid network type! Must be of type IRainbowQNetwork!");
         }
 
         this.beta = this.initialBeta = beta;
-        this.onlineRainbowNet = (RainbowQNetworkMLP) onlineNet;
-        this.targetRainbowNet = (RainbowQNetworkMLP) targetNet;
+        this.onlineRainbowNet = (IRainbowQNetwork) onlineNet;
+        this.targetRainbowNet = (IRainbowQNetwork) targetNet;
         this.subManager = subMgr(parent, "sub-atoms-broadcast");
         this.atomsBroadcaster = this.targetRainbowNet.newAtomsBroadcaster(subManager);
     }
@@ -91,8 +92,11 @@ public class AgentRainbowDQN extends AbstractAgent {
     @Override
     protected float trainOnline(int batchSize, IReplayBuffer ireplayBuffer, Loss lossFunc, NDManager sub) {
         if (!ireplayBuffer.enough(batchSize)) return Float.NaN;
-        if (!(ireplayBuffer instanceof NStepPrioritizedReplayBuffer replayBuffer)) {
-            throw new IllegalArgumentException("You must pass NStepPrioritizedReplayBuffer!");
+        if (!(ireplayBuffer instanceof INStepBuffer nStepBuffer)) {
+            throw new IllegalArgumentException("You must pass an INStepBuffer!");
+        }
+        if (!(ireplayBuffer instanceof IPrioritizedBuffer replayBuffer)) {
+            throw new IllegalArgumentException("You must pass IPrioritizedBuffer!");
         }
         if (!(lossFunc instanceof CategoricalNLLPERLoss catLossFunc)) {
             throw new IllegalArgumentException("You must pass CategoricalNLLPERLoss!");
@@ -112,7 +116,7 @@ public class AgentRainbowDQN extends AbstractAgent {
                         .mul(atomsBroadcaster));
 
         @Cleanup var targetQValue = targetRainbowNet.forwardDist(nextStates, probNextDist -> {
-            float gammaNBootstrap = (float) Math.pow(gamma, replayBuffer.nStep());
+            float gammaNBootstrap = (float) Math.pow(gamma, nStepBuffer.nStep());
             // q_target(s', a*) - DDQN
             var bestNextProbDist = probNextDist.gather(action, AXIS_1);
             // Bellman Projection - mi (with n-step gammaNBootstrap instead of just gamma)

@@ -3,14 +3,20 @@ package br.com.guialves.rflr.algorithms.networks.distributional;
 import ai.djl.ndarray.NDArray;
 import ai.djl.ndarray.NDManager;
 import ai.djl.ndarray.types.Shape;
+import br.com.guialves.rflr.djlutils.DJLMemoryManagement;
 import lombok.Cleanup;
 import lombok.Getter;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 
+import java.util.Arrays;
+
+import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.namedAs;
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.subMgr;
 import static br.com.guialves.rflr.djlutils.DJLUtils.*;
 
 @Accessors(fluent = true)
+@ToString
 public class CategoricalBellmanProjection {
 
     public static final int N_ATOMS = 51;
@@ -49,7 +55,7 @@ public class CategoricalBellmanProjection {
     }
 
     public NDArray support(NDManager mgr) {
-        return mgr.create(supportVectorZ);
+        return DJLMemoryManagement.namedAs(mgr.create(supportVectorZ), "cat-b-sup");
     }
 
     private float[] generateSupportVectorZ(int atoms, float vMin, float zDelta) {
@@ -102,7 +108,7 @@ public class CategoricalBellmanProjection {
                 // Tz = r + γ * z_j * (1 - done)
                 float targetProj = Math.clamp(reward + gamma * supportVectorZ[atomIdx] * notDone, vMin, vMax);
                 // b = (Tz - vMin) / ∆z
-                float baseIdx = (targetProj - vMin) / zDelta;
+                float baseIdx = Math.clamp((targetProj - vMin) / zDelta, 0f, atoms - 1);
                 int lowerIdx = (int) Math.floor(baseIdx);
                 int upperIdx = (int) Math.ceil(baseIdx);
                 float prob = probNextDistArr[offset + atomIdx];
@@ -117,7 +123,7 @@ public class CategoricalBellmanProjection {
             }
         }
 
-        var massDistTarget = sub.create(massDist, new Shape(batchSize, SELECTED_ACTION_PER_BATCH, atoms));
+        var massDistTarget = namedAs(sub.create(massDist, new Shape(batchSize, SELECTED_ACTION_PER_BATCH, atoms)), "b-mass-dist");
         return sub.ret(massDistTarget);
     }
 }

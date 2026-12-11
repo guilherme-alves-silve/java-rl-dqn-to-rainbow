@@ -3,19 +3,22 @@ package br.com.guialves.rflr.gymnasium4j;
 import br.com.guialves.rflr.python.numpy.NumPyByteBuffer;
 import lombok.Getter;
 import lombok.experimental.Accessors;
+import lombok.extern.slf4j.Slf4j;
 import org.bytedeco.cpython.PyObject;
 
 import java.util.Arrays;
 
 import static br.com.guialves.rflr.python.PythonDataStructures.*;
 import static br.com.guialves.rflr.python.PythonRuntime.*;
-import static br.com.guialves.rflr.python.PythonTypeChecks.*;
-import static org.bytedeco.cpython.global.python.*;
+import static br.com.guialves.rflr.python.PythonTypeChecks.isPyNull;
+import static br.com.guialves.rflr.python.PythonTypeChecks.isSequence;
+import static org.bytedeco.cpython.global.python.PyFloat_AsDouble;
 
 /**
  * Represent the <code>gymnasium.spaces</code>, it can be Box, Discrete and other.
  * <a href="https://gymnasium.farama.org/api/spaces/fundamental/">...</a>
  */
+@Slf4j
 public enum ActionSpaceType {
     DISCRETE {
         @Override
@@ -148,16 +151,47 @@ public enum ActionSpaceType {
     @Accessors(fluent = true)
     public static class ActionResult implements AutoCloseable {
 
+        private static final String EX_DISCRETE_MSG = "Expected list for MULTI_DISCRETE";
+
         // I don't want to expose this, to avoid crashes
         final PyObject pyObj;
+        /**
+         * The value of a result that does not come from Python, e.g. an action
+         * produced by a native (non-Python) environment. It is {@code null}
+         * for every result backed by a {@code PyObject}.
+         */
+        private final Object nativeValue;
         @Getter
         final ActionSpaceType spaceType;
 
         private boolean closed = false;
 
         ActionResult(PyObject pyObj, ActionSpaceType spaceType) {
+            this(pyObj, null, spaceType);
+        }
+
+        ActionResult(PyObject pyObj, Object nativeValue, ActionSpaceType spaceType) {
             this.pyObj = pyObj;
+            this.nativeValue = nativeValue;
             this.spaceType = spaceType;
+        }
+
+        /**
+         * Creates an action result that carries a plain Java value, without
+         * any Python object behind it.
+         *
+         * <p>Native environments (such as the CARLA simulator) do not run
+         * inside CPython, so they cannot build a {@code PyObject}. This
+         * factory keeps the very same {@code ActionResult} contract for them:
+         * the value can be read with {@link #value()} and {@link #valueAs(Class)}
+         * and the result is closed like any other one.</p>
+         *
+         * @param spaceType the type of the space the value belongs to
+         * @param value     the value, e.g. a {@code Long} for a discrete action
+         * @return the action result
+         */
+        public static ActionResult nativeResult(ActionSpaceType spaceType, Object value) {
+            return new ActionResult(null, value, spaceType);
         }
 
         /**
@@ -172,13 +206,19 @@ public enum ActionSpaceType {
                 throw new IllegalStateException("ActionResult already closed!");
             }
 
-            refDecSafe(pyObj);
+            if (pyObj != null) {
+                refDecSafe(pyObj);
+            }
             closed = true;
         }
 
         public ActionResult duplicate() {
             if (closed) {
                 throw new IllegalStateException("Cannot duplicate a closed ActionResult!");
+            }
+
+            if (nativeValue != null) {
+                return new ActionResult(null, nativeValue, spaceType);
             }
 
             if (isPyNull(pyObj)) {
@@ -205,6 +245,9 @@ public enum ActionSpaceType {
          * @return true if the object is not closed and the Python object is still valid
          */
         public boolean valid() {
+            if (nativeValue != null) {
+                return !closed;
+            }
             return !closed && pyObj != null && !pyObj.isNull() && refCount(pyObj) > 0;
         }
 
@@ -228,6 +271,11 @@ public enum ActionSpaceType {
             if (closed) {
                 throw new IllegalStateException("Cannot access value of closed ActionResult!");
             }
+
+            if (nativeValue != null) {
+                return (T) nativeValue;
+            }
+
             if (isPyNull(pyObj)) {
                 throw new IllegalStateException("PyObject is null or invalid!");
             }
@@ -295,19 +343,8 @@ public enum ActionSpaceType {
         }
 
         private Object extractMultiDiscreteValue(PyObject obj) {
-            if (!isList(obj)) {
-                throw new IllegalStateException("Expected list for MULTI_DISCRETE");
-            }
-
-            long size = PyList_Size(obj);
-
-            if (size > 0) {
-                var first = PyList_GetItem(obj, 0);
-                long value = PyLong_AsLong(first);
-
-                if (value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE) {
-                    return toIntArray(obj);
-                }
+            if (!isSequence(obj)) {
+                throw new IllegalStateException(EX_DISCRETE_MSG);
             }
 
             return toLongArray(obj);
@@ -339,6 +376,23 @@ public enum ActionSpaceType {
             } catch (Exception e) {
                 return "[error: " + e.getMessage() + "]";
             }
+        }
+
+        public long sizeIfMulti() {
+            if (null == pyObj) return -1L;
+            if (isSequence(pyObj)) return getSequenceSize(pyObj);
+            return -1L;
+        }
+
+        public ActionResult toDiscrete(int idxEnv) {
+            if (closed) throw new IllegalArgumentException("Already closed! idxEnv = " + idxEnv);
+            if (null == pyObj) {
+                throw new IllegalStateException("A native action result cannot be split into discrete actions!");
+            }
+            if (!isSequence(pyObj)) throw new IllegalStateException(EX_DISCRETE_MSG);
+            // TODO: Check memory leak of parent pyObj (that is a list)
+            var discretePyObj = getItem(pyObj, idxEnv);
+            return new ActionResult(discretePyObj, ActionSpaceType.DISCRETE);
         }
 
         @Override

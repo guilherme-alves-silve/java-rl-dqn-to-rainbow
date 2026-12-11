@@ -11,6 +11,7 @@ import ai.djl.nn.SequentialBlock;
 import ai.djl.training.ParameterStore;
 import ai.djl.util.PairList;
 import lombok.Getter;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 
 import java.util.function.BinaryOperator;
@@ -21,11 +22,13 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.AXIS_1_ARR;
 import static br.com.guialves.rflr.djlutils.DJLUtils.KEEP_DIMS;
 
 @Accessors(fluent = true)
+@ToString(callSuper = false)
 public class DuelingLayer extends AbstractBlock {
 
     private static final byte VERSION = 1;
 
     protected final int actions;
+    @ToString.Exclude
     protected final BinaryOperator<NDArray> qValueCalc;
     protected final SequentialBlock featureBackbone;
     protected final SequentialBlock valueHead;

@@ -2,29 +2,36 @@ package br.com.guialves.rflr.djlutils;
 
 import ai.djl.Device;
 import ai.djl.Model;
-import ai.djl.ndarray.BaseNDManager;
-import ai.djl.ndarray.NDArray;
-import ai.djl.ndarray.NDList;
-import ai.djl.ndarray.NDManager;
+import ai.djl.ndarray.*;
+import ai.djl.ndarray.types.DataType;
 import ai.djl.nn.Block;
 import ai.djl.training.ParameterStore;
+import br.com.guialves.rflr.utils.json.ManagerNodeSerializer;
+import com.google.gson.*;
 import lombok.Cleanup;
 import lombok.SneakyThrows;
+import lombok.extern.slf4j.Slf4j;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.lang.management.ManagementFactory;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.*;
 
 import static br.com.guialves.rflr.djlutils.DJLUtils.AXIS_EMPTY;
 import static br.com.guialves.rflr.djlutils.DJLUtils.FIRST_POS;
 import static java.util.stream.Collectors.*;
 
+@Slf4j
 public class DJLMemoryManagement {
 
     public static final int NOT_FOUND_COUNT = -1;
+    public static final String TEMP_OWNER = "TEMP-OWNER";
+    private static final com.sun.management.OperatingSystemMXBean OS =
+            (com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
+    /** If you pass null, the default device is used, can be cpu or gpu. */
+    private static final Device GET_DEFAULT_DEVICE = null;
+    private static final Device CPU = Device.cpu();
 
     private DJLMemoryManagement() {
         throw new IllegalStateException("No DJLMemoryManagement!");
@@ -55,12 +62,6 @@ public class DJLMemoryManagement {
             if (arrays[i] != null) arrays[i].close();
             arrays[i] = null;
         }
-    }
-
-    public static NDArray transfer(NDManager manager, NDArray oldVal, NDArray newVal) {
-        oldVal.close();
-        newVal.attach(manager);
-        return newVal;
     }
 
     public static NDArray scoped(final UnaryOperator<NDArray> block,
@@ -109,6 +110,13 @@ public class DJLMemoryManagement {
         @Cleanup var sub = subMgr(input, "scoped-o-l");
         var out = scopedNotReturned(sub, block, input);
         return out.getLong(FIRST_POS);
+    }
+
+    public static long[] scopedToLongs(final UnaryOperator<NDArray> block,
+                                       final NDArray input) {
+        @Cleanup var sub = subMgr(input, "scoped-o-ls");
+        var out = scopedNotReturned(sub, block, input);
+        return out.toLongArray();
     }
 
     public static NDArray scoped(final BinaryOperator<NDArray> block,
@@ -178,6 +186,25 @@ public class DJLMemoryManagement {
         return output;
     }
 
+    public static NDList safeForwardSingleFloat(NDManager manager,
+                                                Block block,
+                                                ParameterStore parameterStore,
+                                                NDList inputs,
+                                                boolean training) {
+        if (inputs.size() != 1) throw new IllegalArgumentException("The network just accepts one head input!");
+        @Cleanup var sub = subMgr(manager, "safe-forward-single");
+        var x = inputs.singletonOrThrow();
+        x.tempAttach(sub);
+        if (!x.getDataType().equals(DataType.FLOAT32)) {
+            x = x.toType(DataType.FLOAT32, false)
+                    .divi(255.0f);
+        }
+
+        var output = block.forward(parameterStore, new NDList(x), training);
+        output.attach(manager);
+        return output;
+    }
+
     public static void debugDump(NDManager manager) {
         var root = getDebugDump(manager);
         if (root.isEmpty()) {
@@ -213,9 +240,13 @@ public class DJLMemoryManagement {
      *         {@code BaseNDManager} (which means the reflection probe
      *         cannot run, and we refuse to fabricate a partial tree)
      */
+    public static Optional<ManagerNode> getDebugDump(NDManager manager) {
+        return getDebugDump(manager, true);
+    }
+
     @SneakyThrows
     @SuppressWarnings("unchecked")
-    public static Optional<ManagerNode> getDebugDump(NDManager manager) {
+    private static Optional<ManagerNode> getDebugDump(NDManager manager, boolean parent) {
         if (!(manager instanceof BaseNDManager base)) {
             return Optional.empty();
         }
@@ -238,16 +269,22 @@ public class DJLMemoryManagement {
         var children = new ArrayList<ManagerNode>();
         for (var element : resources.values()) {
             if (element instanceof BaseNDManager innerBase) {
-                var child = getDebugDump(innerBase);
+                var child = getDebugDump(innerBase, false);
                 child.ifPresent(children::add);
             }
         }
 
+        var runtime = Runtime.getRuntime();
         return Optional.of(new ManagerNode(
                 manager.getName(),
                 uid,
                 manager.isOpen(),
+                parent,
                 resources.size(),
+                OS.getCommittedVirtualMemorySize(),
+                OS.getTotalMemorySize(),
+                OS.getFreeMemorySize(),
+                runtime.totalMemory() - runtime.freeMemory(),
                 byType,
                 List.copyOf(children)
         ));
@@ -307,6 +344,19 @@ public class DJLMemoryManagement {
     }
 
     /**
+     * Uncaps this manager, the reverse of cap that is used to prevent unintentional attachment of resources.
+     * This can be used to help in memory leaks, where, you cap some part, and uncap at the other.
+     * This uses reflections, so, use only when debugging.
+     */
+    @SneakyThrows
+    public static void uncap(NDManager manager) {
+        var field = BaseNDManager.class.getDeclaredField("capped");
+        field.setAccessible(true);
+        var capped = (AtomicBoolean) field.get(manager);
+        capped.set(false);
+    }
+
+    /**
      * Immutable snapshot of one node in an {@link NDManager} hierarchy.
      *
      * <p>Built by {@link DJLMemoryManagement#getDebugDump(NDManager)} via
@@ -325,9 +375,18 @@ public class DJLMemoryManagement {
     public record ManagerNode(String name,
                               String uid,
                               boolean open,
+                              boolean parent,
                               int totalResources,
+                              long committedMemBytes, // includes malloc from torch
+                              long totalMemBytes,
+                              long freeMemBytes,
+                              long javaHeapUsedBytes,
                               Map<String, Long> byType,
                               List<ManagerNode> children) {
+        private static final Gson GSON = new GsonBuilder()
+                .registerTypeAdapter(ManagerNode.class, new ManagerNodeSerializer())
+                .create();
+
         /**
          * Total resources across the whole subtree rooted at this node,
          * including direct resources and every nested child recursively.
@@ -388,6 +447,11 @@ public class DJLMemoryManagement {
             }
             return hits;
         }
+
+        @Override
+        public String toString() {
+            return GSON.toJson(this);
+        }
     }
 
     public static NDManager cappedParentMgr(Device device) {
@@ -397,13 +461,13 @@ public class DJLMemoryManagement {
         return parent;
     }
 
-    public static NDManager setName(NDManager mgr, String name) {
+    public static NDManager namedAs(NDManager mgr, String name) {
         mgr.setName(name + "-" + mgr.getName());
         return mgr;
     }
 
-    public static NDArray setName(NDArray array, String name) {
-        array.setName(name + "-" + array.getName());
+    public static NDArray namedAs(NDArray array, String name) {
+        array.setName(name + "-" + array.getManager().getName());
         return array;
     }
 
@@ -415,8 +479,32 @@ public class DJLMemoryManagement {
         return subMgr(manager, clazz.getSimpleName());
     }
 
+    public static NDManager subMgrInCPU(NDManager manager, Class<?> clazz) {
+        return subMgr(manager, clazz.getSimpleName(), CPU);
+    }
+
+    /**
+     * Creates a sub manager on the <b>default device of the engine</b>.
+     *
+     * <p>This is the device policy of the project: everything that is computed lives on the GPU,
+     * even when the parent manager is on the CPU (see {@code ReplayBufferGpuDeviceTest}). The
+     * replay buffer keeps the transitions on the CPU, but the mini batch delivered to the
+     * training is assembled on the GPU.</p>
+     *
+     * <p>Careful: the sub manager of a CPU manager is therefore <b>not</b> on the CPU, and the
+     * arrays created in it are on the GPU. Mixing them with arrays of the parent would split the
+     * batch across devices.</p>
+     *
+     * @param manager the parent manager
+     * @param name    the name of the sub manager
+     * @return the sub manager, on the default device of the engine
+     */
     public static NDManager subMgr(NDManager manager, String name) {
-        var sub = manager.newSubManager();
+        return subMgr(manager, name, GET_DEFAULT_DEVICE);
+    }
+
+    public static NDManager subMgr(NDManager manager, String name, Device device) {
+        var sub = manager.newSubManager(device);
         sub.setName(name + "-" + sub.getName());
         return sub;
     }
@@ -438,5 +526,41 @@ public class DJLMemoryManagement {
         var mgr = model.getNDManager();
         mgr.setName(name + "-" + mgr.getName());
         return model;
+    }
+
+    /**
+     * Observation: When you transfer for a CPU, using toDevice a NDManager is created,
+     * so it can leak in the shadow, TempMemoryManager is used to control this case.
+     */
+    public static NDArray duplicateToCpu(NDArray array) {
+        if (array.getDevice().equals(Device.cpu())) return array.duplicate();
+        var cpuArray = array.toDevice(Device.cpu(), true);
+        namedAs(cpuArray.getManager(), TEMP_OWNER);
+        return cpuArray;
+    }
+
+    public static NDArray transfer(NDManager manager, NDArray oldVal, NDArray newVal) {
+        oldVal.close();
+        newVal.attach(manager);
+        return newVal;
+    }
+
+    /**
+     * Be careful using this method, the newVal will be detached,
+     * so, it won't have any parent and can leak, except if you
+     * close it directly or attached to a sub manager that will be
+     * closed later.
+     * @return newVal detached
+     */
+    public static NDArray transferDetached(NDArray oldVal, NDArray newVal) {
+        oldVal.close();
+        newVal.detach();
+        return newVal;
+    }
+
+    public static void transferFromTempOwner(NDArray array, NDManager newOwner) {
+        var oldOwner = array.getManager();
+        array.attach(newOwner);
+        if (oldOwner.getName().startsWith(TEMP_OWNER)) oldOwner.close();
     }
 }

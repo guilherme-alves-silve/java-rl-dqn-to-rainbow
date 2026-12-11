@@ -10,7 +10,9 @@ import ai.djl.nn.Activation;
 import ai.djl.nn.Block;
 import ai.djl.nn.SequentialBlock;
 import ai.djl.training.ParameterStore;
+import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -28,6 +30,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
  * <a href="https://d2l.djl.ai/chapter_multilayer-perceptrons/mlp-djl.html">...</a>
  */
 @Slf4j
+@ToString
 public class DeepQNetworkMLP implements IDeepQNetwork {
 
     private boolean training;
@@ -54,8 +57,8 @@ public class DeepQNetworkMLP implements IDeepQNetwork {
         this.actions = actions;
         this.subManager = subMgr(parent, getClass());
         this.model = newModel(getClass(), subManager.getDevice());
-        this.net = new SequentialBlock();
-        net.add(linear(128))
+        this.net = new SequentialBlock()
+           .add(linear(128))
            .add(Activation::relu)
            .add(linear(128))
            .add(Activation::relu)
@@ -65,7 +68,7 @@ public class DeepQNetworkMLP implements IDeepQNetwork {
         this.parameterStore = new ParameterStore(subManager, false);
         if (modelPath != null) {
             log.info("Loading model: {}, {}", modelPath, prefix);
-            model.load(modelPath.normalize(), prefix);
+            ModelPathResolver.load(model, modelPath, prefix);
             this.training = false;
         } else {
             net.initialize(subManager, DataType.FLOAT32, new Shape(1, observations));
@@ -108,7 +111,7 @@ public class DeepQNetworkMLP implements IDeepQNetwork {
     @Override
     public IDeepQNetwork clone() {
         var cloned = new DeepQNetworkMLP(observations, actions, subManager.getParentManager());
-        setName(cloned.subManager, "clone");
+        namedAs(cloned.subManager, "clone");
         copy(model.getBlock(), cloned.model.getBlock());
         return cloned;
     }

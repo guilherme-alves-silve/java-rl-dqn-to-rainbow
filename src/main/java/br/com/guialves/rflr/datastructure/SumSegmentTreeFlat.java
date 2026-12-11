@@ -1,5 +1,7 @@
 package br.com.guialves.rflr.datastructure;
 
+import lombok.ToString;
+
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -23,10 +25,12 @@ import java.util.concurrent.ThreadLocalRandom;
  *  <a href="https://www.youtube.com/watch?v=QvgpIX4_vyA&t=70s">AlgorithmsThread 3: Segment Trees</a>
  *  <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/03_per.py">Rainbow is All You Need</a>
  */
+@ToString
 public class SumSegmentTreeFlat implements ISumSegmentTree {
 
     private final int size;
     private final int capacity; // next power of 2 >= size
+    @ToString.Exclude
     private final float[] tree; // size 2 * capacity
 
     public SumSegmentTreeFlat(int size, float initValue) {
@@ -60,6 +64,7 @@ public class SumSegmentTreeFlat implements ISumSegmentTree {
         return size;
     }
 
+    @ToString.Include
     @Override
     public float sum() {
         return tree[1];

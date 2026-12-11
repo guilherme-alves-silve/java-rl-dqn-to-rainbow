@@ -14,9 +14,11 @@ import br.com.guialves.rflr.algorithms.networks.layers.DuelingCategoricalLayer;
 import br.com.guialves.rflr.algorithms.networks.layers.DuelingLayer;
 import br.com.guialves.rflr.algorithms.networks.layers.DuelingType;
 import br.com.guialves.rflr.algorithms.networks.layers.NoisyLayer;
+import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.Cleanup;
 import lombok.Getter;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 
@@ -46,7 +48,8 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  */
 @Slf4j
 @Accessors(fluent = true)
-public class RainbowQNetworkMLP implements INoisyNetwork, ICategoricalNetwork {
+@ToString
+public class RainbowQNetworkMLP implements IRainbowQNetwork {
 
     private boolean training;
     private final NDManager subManager;
@@ -129,7 +132,7 @@ public class RainbowQNetworkMLP implements INoisyNetwork, ICategoricalNetwork {
         this.parameterStore = new ParameterStore(subManager, false);
         if (modelPath != null) {
             log.info("Loading model: {}, {}", modelPath, prefix);
-            model.load(modelPath, prefix);
+            ModelPathResolver.load(model, modelPath, prefix);
             this.training = false;
         } else {
             net.initialize(subManager, DataType.FLOAT32, new Shape(1, observations));
@@ -215,6 +218,7 @@ public class RainbowQNetworkMLP implements INoisyNetwork, ICategoricalNetwork {
         return catProj.project(probNextDist, rewards, dones, gamma);
     }
 
+    @Override
     public int atoms() {
         return atoms;
     }
@@ -254,7 +258,7 @@ public class RainbowQNetworkMLP implements INoisyNetwork, ICategoricalNetwork {
     public IDeepQNetwork clone() {
         var cloned = new RainbowQNetworkMLP(observations, actions,
                 catProj, subManager.getParentManager(), duelingType);
-        setName(cloned.subManager, "clone");
+        namedAs(cloned.subManager, "clone");
         copy(model.getBlock(), cloned.model.getBlock());
         return cloned;
     }
@@ -277,6 +281,7 @@ public class RainbowQNetworkMLP implements INoisyNetwork, ICategoricalNetwork {
      * to (batch, 1, atoms), e.g.: (32, 1, 1) -> (32, 1, 51)
      * @return NDArray of shape (1, 1, atoms), e.g.: (1, 1, 51)
      */
+    @Override
     public NDArray newAtomsBroadcaster(NDManager external) {
         return external.ones(new Shape(1, 1, atoms))
                 .stopGradient();

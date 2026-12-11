@@ -8,12 +8,12 @@ import ai.djl.ndarray.types.DataType;
 import ai.djl.ndarray.types.Shape;
 import ai.djl.nn.Block;
 import ai.djl.nn.SequentialBlock;
-import ai.djl.nn.norm.BatchNorm;
-import ai.djl.nn.norm.Dropout;
 import ai.djl.training.ParameterStore;
 import br.com.guialves.rflr.algorithms.networks.distributional.CategoricalBellmanProjection;
+import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.Cleanup;
 import lombok.SneakyThrows;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -40,6 +40,7 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  * <p>Default support: {@code Vmin = -10}, {@code Vmax = 10}, {@code atoms = 51}.
  */
 @Slf4j
+@ToString
 public class CategoricalQNetworkRReLUMLP implements IDeepQNetwork, ICategoricalNetwork {
 
     private boolean training;
@@ -89,8 +90,8 @@ public class CategoricalQNetworkRReLUMLP implements IDeepQNetwork, ICategoricalN
         this.atoms = catProj.atoms();
         this.support = catProj.support(subManager);
         this.model = newModel(getClass(), subManager.getDevice());
-        this.net = new SequentialBlock();
-        net.add(linear(128))
+        this.net = new SequentialBlock()
+           .add(linear(128))
            .add(dropout(0.5f))
            .add(rrelu())
            .add(linear(128))
@@ -102,7 +103,7 @@ public class CategoricalQNetworkRReLUMLP implements IDeepQNetwork, ICategoricalN
         this.parameterStore = new ParameterStore(subManager, false);
         if (modelPath != null) {
             log.info("Loading model: {}, {}", modelPath, prefix);
-            model.load(modelPath, prefix);
+            ModelPathResolver.load(model, modelPath, prefix);
             this.training = false;
         } else {
             net.initialize(subManager, DataType.FLOAT32, new Shape(1, observations));
@@ -228,7 +229,7 @@ public class CategoricalQNetworkRReLUMLP implements IDeepQNetwork, ICategoricalN
     public IDeepQNetwork clone() {
         var cloned = new CategoricalQNetworkRReLUMLP(observations, actions,
                                                 catProj, subManager.getParentManager());
-        setName(cloned.subManager, "clone");
+        namedAs(cloned.subManager, "clone");
         copy(model.getBlock(), cloned.model.getBlock());
         return cloned;
     }

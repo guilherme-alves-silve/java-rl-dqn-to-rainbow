@@ -1,6 +1,5 @@
 package br.com.guialves.rflr.gymnasium4j;
 
-import ai.djl.ndarray.NDManager;
 import br.com.guialves.rflr.gymnasium4j.wrappers.IWrapper;
 import lombok.NonNull;
 import lombok.SneakyThrows;
@@ -8,14 +7,15 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.*;
 
+import org.apache.commons.text.StringSubstitutor;
+
 import static java.util.stream.Collectors.joining;
 
 @Slf4j
 public class Gym {
 
     @SneakyThrows
-    public static IEnv make(@NonNull String name,
-                            @NonNull NDManager ndManager) {
+    public static IEnv make(@NonNull String name) {
         return builder()
                 .envName(name)
                 .build();
@@ -29,21 +29,44 @@ public class Gym {
         return new PyMap();
     }
 
-    public static final class EnvBuilder {
+    public static sealed class EnvBuilder permits VectorGym.VectorEnvBuilder {
 
-        private static final PyMap DEFAULT_MAP = new PyMap();
-        private final String varEnvCode;
-        private final List<String> importLibs;
-        private final List<IWrapper> wrappers;
-        private String envName;
-        private PyMap params;
+        /**
+         * Indentation (in spaces) applied to the multi-line blocks of the generated
+         * Python script, so that they stay inside the {@code if __name__ == "__main__":}
+         * block.
+         */
+        protected static final int N_INDENT = 2;
 
-        private EnvBuilder() {
+        protected final String varEnvCode;
+        protected final List<String> importLibs;
+        protected final List<String> functionDefinitions;
+        protected final List<IWrapper> wrappers;
+        protected String envName;
+        protected PyMap params;
+
+        protected EnvBuilder() {
             this.varEnvCode = UUID.randomUUID().toString().replace("-", "");
             this.importLibs = new ArrayList<>(1);
+            this.functionDefinitions = new ArrayList<>(1);
             this.importLibs.add("gymnasium as gym");
+            this.functionDefinitions.add("""
+            def make_env(idx: int, env_wrappers: tuple[str, dict]):
+                def _init():
+                    ${importLibsPy}
+                    ${importPy}
+                    env_name, wrappers = env_wrappers
+                    env = gym.make(id=env_name, render_mode='rgb_array')
+                    for wrapper, wrapper_params in wrappers:
+                        params = dict(wrapper_params)
+                        if 'video_folder' in wrapper_params:
+                            params['video_folder'] = f"{params['video_folder']}/{env_name}{idx}"
+                        env = wrapper(env, **params)
+                    return env
+                return _init
+            """);
             this.wrappers = new ArrayList<>();
-            this.params = DEFAULT_MAP;
+            this.params = new PyMap();
         }
 
         public EnvBuilder envName(@NonNull String envName) {
@@ -66,34 +89,103 @@ public class Gym {
             return this;
         }
 
-        public EnvBuilder add(@NonNull IWrapper wrapper, @NonNull IWrapper... wrappersArray) {
-            add(wrapper);
+        public EnvBuilder add(@NonNull IWrapper... wrappersArray) {
             Arrays.stream(wrappersArray).forEach(this::add);
             return this;
         }
 
-        String generatePyEnvScript() {
-            var makeCall = generateMakeCall();
+        /**
+         * Generates the Python script that creates the environment.
+         * <p>
+         * The script is assembled with {@link StringSubstitutor}: the template declares
+         * the blocks as {@code ${...}} placeholders and every block is substituted
+         * already indented, so the result is valid Python.
+         * </p>
+         * <p>
+         * The imports are placed twice on purpose: once at module level, for the
+         * process that creates the environment, and once inside {@code _init()}, for
+         * the worker processes spawned by {@code AsyncVectorEnv} — a worker is a brand
+         * new interpreter that does not inherit the parent's registry.
+         * </p>
+         *
+         * @return the Python script
+         */
+        protected String generatePyEnvScript() {
+            var params = new HashMap<String, String>();
+            var envVarsPy = generateEnvVarsPy();
             var importLibsPy = generateImportLibsPy();
+            var functionDefinitionsCode = generateFunctionDefinitions();
+            var makeCall = generateMakeCall();
+            params.put("envVarsPy", envVarsPy);
+            params.put("importLibsPy", importLibsPy);
+            params.put("functionDefinitionsCode", functionDefinitionsCode.indent(N_INDENT));
+            params.put("makeCallBlock", StringSubstitutor.replace("env_${varEnvCode} = ${makeCall}",
+                    Map.of("varEnvCode", varEnvCode,
+                            "makeCall", makeCall)).indent(N_INDENT));
             if (wrappers.isEmpty()) {
-                return """
-                %s
-                env_%s = %s
-                """.formatted(importLibsPy, varEnvCode, makeCall);
+                params.put("importPy", "");
+                var template = """
+                ${envVarsPy}
+                ${importLibsPy}
+                if __name__ == "__main__":
+                ${functionDefinitionsCode}
+                ${makeCallBlock}
+                """;
+
+                return StringSubstitutor.replace(template, params);
             }
 
             var importPy = generateImportFromPy();
-            var wrappedEnvPy = generateWrappedEnvPy();
+            params.put("importPy", importPy);
+            params.put("wrappedEnvPy", generateWrappedEnvPy().indent(N_INDENT));
 
-            return """
-            %s
-            %s
-            env_%s = %s
-            %s
-            """.formatted(importLibsPy, importPy, varEnvCode, makeCall, wrappedEnvPy);
+            var template = """
+            ${envVarsPy}
+            ${importLibsPy}
+            ${importPy}
+            if __name__ == "__main__":
+            ${functionDefinitionsCode}
+            ${makeCallBlock}
+            ${wrappedEnvPy}
+            """;
+
+            return StringSubstitutor.replace(template, params);
         }
 
-        private String generateMakeCall() {
+        /**
+         * The Python code that configures the process-wide environment variables
+         * <b>before</b> any library that spawns a thread pool is imported.
+         *
+         * <p>Every worker of the {@code AsyncVectorEnv} is a brand-new interpreter that
+         * imports NumPy, and NumPy is linked against OpenBLAS, which reserves a
+         * ~32 MiB buffer <b>per thread</b>. With the 24 logical CPUs of the host, each
+         * worker commits ~750 MiB just to emulate Atari: with 64 workers that is
+         * ~48 GB of commit charge, enough to exhaust the commit limit of the machine
+         * (RAM + page file) and to abort the training with a
+         * {@code numpy._ArrayMemoryError}. One BLAS thread per worker is enough for
+         * an emulator.</p>
+         *
+         * <p>{@code setdefault} is used, so an explicit configuration of the
+         * environment still wins. The workers inherit the variables of the parent
+         * process, so setting them in the script that creates the environment is
+         * enough.</p>
+         *
+         * @return the Python code that sets the environment variables
+         */
+        protected String generateEnvVarsPy() {
+            return """
+            import os
+            os.environ['OPENBLAS_NUM_THREADS'] = '1'
+            os.environ['OMP_NUM_THREADS'] = '1'
+            os.environ['MKL_NUM_THREADS'] = '1'
+            """.stripIndent();
+        }
+
+        protected String generateFunctionDefinitions() {
+            return String.join("\n", functionDefinitions);
+        }
+
+        protected String generateMakeCall() {
             if (params.isEmpty()) {
                 return "gym.make('%s', render_mode='rgb_array')".formatted(envName);
             }
@@ -102,18 +194,18 @@ public class Gym {
                     envName, params.toPyKwargs());
         }
 
-        private String generateImportLibsPy() {
+        protected String generateImportLibsPy() {
             return importLibs.stream()
                     .collect(joining(", ", "import ", ""));
         }
 
-        private String generateImportFromPy() {
+        protected String generateImportFromPy() {
             return wrappers.stream()
                     .map(wrapper -> wrapper.getClass().getSimpleName())
                     .collect(joining(", ", "from gymnasium.wrappers import ", ""));
         }
 
-        private String generateWrappedEnvPy() {
+        protected String generateWrappedEnvPy() {
             var varName = "env_" + varEnvCode;
             var builder = new StringBuilder();
             wrappers.forEach(wrapper -> builder.append(varName)
@@ -137,6 +229,9 @@ public class Gym {
 
         private final Map<String, String> params;
 
+        /**
+         * Use the builderMap() method instead.
+         */
         private PyMap() {
             this.params = new LinkedHashMap<>();
         }

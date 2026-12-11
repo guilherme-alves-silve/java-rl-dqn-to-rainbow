@@ -241,8 +241,8 @@ public class PlaygroundLayersAndBlocks {
 
         public NestMLP() {
             super(VERSION);
-            this.net = new SequentialBlock();
-            net.add(Linear.builder().setUnits(64).build())
+            this.net = new SequentialBlock()
+               .add(Linear.builder().setUnits(64).build())
                .add(Activation.reluBlock())
                .add(Linear.builder().setUnits(32).build())
                .add(Activation.reluBlock());

@@ -6,18 +6,16 @@ import ai.djl.training.loss.Loss;
 import ai.djl.training.optimizer.Optimizer;
 import br.com.guialves.rflr.algorithms.AbstractAgent;
 import br.com.guialves.rflr.algorithms.buffer.IReplayBuffer;
-import br.com.guialves.rflr.algorithms.buffer.PrioritizedReplayBuffer;
+import br.com.guialves.rflr.algorithms.buffer.IPrioritizedBuffer;
 import br.com.guialves.rflr.algorithms.networks.CategoricalQNoisyNetworkMLP;
 import br.com.guialves.rflr.algorithms.networks.IDeepQNetwork;
 import br.com.guialves.rflr.gymnasium4j.ActionSpaceType;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
-
-import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
 
 import static br.com.guialves.rflr.algorithms.buffer.PrioritizedReplayBuffer.MIN_PRIORITY;
 import static br.com.guialves.rflr.djlutils.DJLLoss.rawBackwardLoss;
@@ -44,11 +42,14 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  * the categorical projection, the support vector and the distribution head are all in sync.
  */
 @Slf4j
+@ToString(callSuper = true)
 public class AgentC51NoisyNetDQNPER extends AbstractAgent {
 
     private static final float CLIP_GRAD_THRESHOLD = 10.0f;
 
+    @ToString.Exclude
     private final CategoricalQNoisyNetworkMLP onlineCatNoisyNet;
+    @ToString.Exclude
     private final CategoricalQNoisyNetworkMLP targetCatNoisyNet;
     private final NDManager subManager;
     private final NDArray atomsBroadcaster;
@@ -121,8 +122,8 @@ public class AgentC51NoisyNetDQNPER extends AbstractAgent {
                                 Loss lossFunc,
                                 NDManager sub) {
         if (!ireplayBuffer.enough(batchSize)) return Float.NaN;
-        if (!(ireplayBuffer instanceof PrioritizedReplayBuffer replayBuffer)) {
-            throw new IllegalArgumentException("You must pass PrioritizedReplayBuffer!");
+        if (!(ireplayBuffer instanceof IPrioritizedBuffer replayBuffer)) {
+            throw new IllegalArgumentException("You must pass IPrioritizedBuffer!");
         }
         if (!(lossFunc instanceof CategoricalNLLPERLoss catLossFunc)) {
             throw new IllegalArgumentException("You must pass CategoricalNLLPERLoss!");

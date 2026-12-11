@@ -12,6 +12,7 @@ import br.com.guialves.rflr.gymnasium4j.ActionSpaceType;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -24,11 +25,14 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.AXIS_1;
 import static br.com.guialves.rflr.djlutils.DJLUtils.N_BATCH;
 
 @Slf4j
+@ToString(callSuper = true)
 public class AgentC51RReLUDQN extends AbstractAgent {
 
     private static final float CLIP_GRAD_THRESHOLD = 10.0f;
 
+    @ToString.Exclude
     private final CategoricalQNetworkRReLUMLP onlineCatNet;
+    @ToString.Exclude
     private final CategoricalQNetworkRReLUMLP targetCatNet;
     private final NDArray atomsBroadcaster;
     private final NDManager subManager;

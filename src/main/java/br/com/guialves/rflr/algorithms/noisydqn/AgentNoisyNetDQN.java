@@ -12,6 +12,7 @@ import br.com.guialves.rflr.gymnasium4j.ActionSpaceType;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 import lombok.Cleanup;
+import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.function.Supplier;
@@ -33,9 +34,12 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.AXIS_1_ARR;
  * <p>Reference: <a href="https://arxiv.org/abs/1706.10295">Noisy Networks for Exploration</a>.
  */
 @Slf4j
+@ToString(callSuper = true)
 public class AgentNoisyNetDQN extends AbstractAgent {
 
+    @ToString.Exclude
     private final NoisyQNetworkMLP onlineNoisyNet;
+    @ToString.Exclude
     private final NoisyQNetworkMLP targetNoisyNet;
 
     public AgentNoisyNetDQN(float epsilon,
