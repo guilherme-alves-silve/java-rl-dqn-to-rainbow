@@ -62,7 +62,7 @@ RUN mvn -B -q dependency:go-offline || true
 # ---------------------------------------------------------------------------
 # Stage 3: the CUDA runtime (the DJL PyTorch native needs it)
 # ---------------------------------------------------------------------------
-FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu24.04 AS cuda
+FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04 AS cuda
 
 # ---------------------------------------------------------------------------
 # Stage 4: the image

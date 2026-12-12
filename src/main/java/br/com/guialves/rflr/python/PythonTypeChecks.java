@@ -12,7 +12,7 @@ public final class PythonTypeChecks {
     }
 
     public static boolean isPyNull(PyObject obj) {
-        return obj == null || Py_IsNone(obj) != 0;
+        return obj == null || obj.isNull() || Py_IsNone(obj) != 0;
     }
 
     public static boolean isBool(PyObject obj) {
