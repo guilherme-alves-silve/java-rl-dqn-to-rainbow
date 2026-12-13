@@ -1,5 +1,6 @@
 package br.com.guialves.rflr.integration.stableretro;
 
+import lombok.Cleanup;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.BindMode;
@@ -7,6 +8,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -64,8 +66,14 @@ class StableRetroContainerTest {
             container.start();
 
             var exitCode = requireNonNull(container.getContainerInfo().getState().getExitCodeLong(), "exit code of container, cannot be null!");
-            var report = reports.resolve("TEST-br.com.guialves.rflr.gymnasium4j.StableRetroEnvIT.xml");
-
+            @Cleanup var fileStream = Files.list(reports);
+            var files = fileStream.toList();
+            var report = files.stream()
+                    .filter(path -> path.getFileName().toString().matches("TEST-.*StableRetroEnvIT\\.xml"))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError(
+                                    "No report " + reports + ": " +
+                                            files + "\nLogs:\n" + container.getLogs()));
             if (exitCode != 0) {
                 var details = Files.exists(report) ? Files.readString(report) : "(no surefire report)";
                 fail("The stable-retro integration tests failed inside the container (exit code "
