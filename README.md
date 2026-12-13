@@ -315,14 +315,14 @@ mvn compile exec:java \
 ```
 
 > **Quote the path when it contains spaces.** The value of `-Dexec.args` is split into
-> several arguments, so `C:\Users\Guilherme Alves\models\...` would arrive at the agent
+> several arguments, so `\path\to\models\...` would arrive at the agent
 > as two arguments and be rejected with *"Unknown argument: Alves\models\..."*. Put the
 > path between single quotes, **inside** the value of `-Dexec.args`:
 >
 > ```powershell
 > mvn compile exec:java `
 >   "-Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentRainbowDQNMain" `
->   "-Dexec.args=--load-model 'C:\Users\Guilherme Alves\models\LunarLander-v3_1787202869783_rainbow_dqn'"
+>   "-Dexec.args=--load-model 'C:\path\to\models\LunarLander-v3_1787202869783_rainbow_dqn'"
 > ```
 >
 > In `bash`, the same command works with the double quotes of the `-Dexec.args` value

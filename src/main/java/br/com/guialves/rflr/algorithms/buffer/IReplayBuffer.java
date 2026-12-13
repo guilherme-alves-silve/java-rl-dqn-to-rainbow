@@ -71,7 +71,6 @@ public interface IReplayBuffer extends AutoCloseable {
         var concat = NDArrays.concat(arrays, AXIS_0);
         var concatDevice = concat.toDevice(sub.getDevice(), false);
         if (concatDevice != concat) {
-            // the move created another array: the original one can be released
             concat.close();
         }
         concatDevice.attach(sub);

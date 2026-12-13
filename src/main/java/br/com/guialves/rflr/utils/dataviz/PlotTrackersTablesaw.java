@@ -1,6 +1,7 @@
 package br.com.guialves.rflr.utils.dataviz;
 
 import lombok.SneakyThrows;
+import lombok.extern.slf4j.Slf4j;
 import tech.tablesaw.api.DoubleColumn;
 import tech.tablesaw.api.Table;
 import tech.tablesaw.plotly.Plot;
@@ -10,6 +11,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.List;
 
+@Slf4j
 public class PlotTrackersTablesaw {
 
     private PlotTrackersTablesaw() {
@@ -43,12 +45,10 @@ public class PlotTrackersTablesaw {
                     new File(parent, template.formatted("rewards", timestamp)));
             Plot.show(LinePlot.create("Loss over Episodes", table, "Episode", "Loss"),
                     new File(parent, template.formatted("loss", timestamp)));
-        } catch (UnsupportedOperationException e) {
-            // Tablesaw opens the graphs in a browser after writing the HTML files: a
-            // headless machine (a container, a CI runner) has no browser, and that must
-            // not break a training that already finished.
-            System.err.println("The graphs were written to " + parent.getPath()
-                    + " but no browser could be opened: " + e.getMessage());
+        } catch (UnsupportedOperationException ex) {
+            // Necessary for headless machine (a container, a CI runner)
+            log.error("The graphs were written to {} but no browser could be opened: {}",
+                    parent.getPath(), ex.getMessage());
         }
     }
 

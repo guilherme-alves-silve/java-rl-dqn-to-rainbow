@@ -158,11 +158,6 @@ class ReplayBufferGpuDeviceTest {
                 assertEquals(Device.cpu(), samples.rewards().getDevice());
                 assertEquals(Device.cpu(), samples.nextStates().getDevice());
                 assertEquals(Device.cpu(), samples.dones().getDevice());
-
-                // The device is not enough: the mini batch must also be readable. On a
-                // CPU-only engine the manager of the sample is on the CPU, exactly like
-                // the buffer, and the move to the device of the manager used to release
-                // the batch that it returned.
                 assertDoesNotThrow(() -> samples.states().toFloatArray(),
                         "the states must not be released: the forward pass reads them");
                 assertDoesNotThrow(() -> samples.nextStates().toFloatArray(),

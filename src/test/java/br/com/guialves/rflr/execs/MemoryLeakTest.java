@@ -417,7 +417,7 @@ class MemoryLeakTest {
         //     range) sees the amplitude of the saw tooth and ignores the outliers;
         //   - TREND: the leak grows during the whole training. The difference between the
         //     medians of the first and of the last third of the series sees it.
-        var otherArrays = measured.stream().map(TreeStats::otherNDArrays).toList(); // ordem cronológica
+        var otherArrays = measured.stream().map(TreeStats::otherNDArrays).toList();
         long spreadArrays = spread(sorted(otherArrays));
         long trendArrays = trend(otherArrays);
 
