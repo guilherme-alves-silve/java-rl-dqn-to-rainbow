@@ -1,0 +1,13 @@
+# The build context must stay small: everything that is not needed to build the image is
+# excluded (the virtualenvs alone are hundreds of megabytes).
+.git
+.gitignore
+.idea
+.run
+target
+**/target
+.venv
+**/.venv
+output_models
+output_evaluations
+docs

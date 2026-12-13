@@ -36,12 +36,20 @@ public class PlotTrackersTablesaw {
         var template = "graphic_%s_%d.html";
         Files.createDirectories(parent.toPath());
         long timestamp = System.nanoTime();
-        Plot.show(LinePlot.create("Epsilon over Episodes", table, "Episode", "Epsilon"),
-                new File(parent, template.formatted("epsilon", timestamp)));
-        Plot.show(LinePlot.create("Rewards over Episodes", table, "Episode", "Reward"),
-                new File(parent, template.formatted("rewards", timestamp)));
-        Plot.show(LinePlot.create("Loss over Episodes", table, "Episode", "Loss"),
-                new File(parent, template.formatted("loss", timestamp)));
+        try {
+            Plot.show(LinePlot.create("Epsilon over Episodes", table, "Episode", "Epsilon"),
+                    new File(parent, template.formatted("epsilon", timestamp)));
+            Plot.show(LinePlot.create("Rewards over Episodes", table, "Episode", "Reward"),
+                    new File(parent, template.formatted("rewards", timestamp)));
+            Plot.show(LinePlot.create("Loss over Episodes", table, "Episode", "Loss"),
+                    new File(parent, template.formatted("loss", timestamp)));
+        } catch (UnsupportedOperationException e) {
+            // Tablesaw opens the graphs in a browser after writing the HTML files: a
+            // headless machine (a container, a CI runner) has no browser, and that must
+            // not break a training that already finished.
+            System.err.println("The graphs were written to " + parent.getPath()
+                    + " but no browser could be opened: " + e.getMessage());
+        }
     }
 
     private static double[] range(int start, int end) {

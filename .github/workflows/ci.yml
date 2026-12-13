@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - feat-metrics
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  docker:
+    name: Unit tests + Stable Retro integration tests (Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build the image
+        run: docker build -f docker/Dockerfile -t java-rl-dqn-to-rainbow:latest .
+
+      # The unit tests need the Python environment (gymnasium, numpy, ...) that the image
+      # carries: they are executed inside the container, not on the runner.
+      - name: Unit tests
+        run: |
+          docker run --rm \
+            -v "$PWD:/build" \
+            -e JAVA_RL_SITE_PACKAGES=/opt/venv/lib/python3.12/site-packages \
+            java-rl-dqn-to-rainbow:latest \
+            mvn -o test -DskipContainerTests=true
+
+      # The CPU-only scenario. The manager of the sample is created on the default device
+      # of the engine: on a machine with a GPU the mini batch is assembled on the GPU and
+      # the move releases the original concatenation, but on a CPU-only machine the
+      # manager of the sample and the buffer share the CPU and the move has nothing to
+      # move. The GitHub runners have no GPU, but the variable is set explicitly so the
+      # scenario stays covered even on a runner with a GPU.
+      - name: Unit tests on the CPU only
+        run: |
+          docker run --rm \
+            -v "$PWD:/build" \
+            -e JAVA_RL_SITE_PACKAGES=/opt/venv/lib/python3.12/site-packages \
+            -e CUDA_VISIBLE_DEVICES=-1 \
+            java-rl-dqn-to-rainbow:latest \
+            mvn -o test -Dtest='ReplayBufferCpuDeviceTest,ReplayBufferGpuDeviceTest' \
+                 -DfailIfNoSpecifiedTests=false
+
+      # The Stable Retro tests need the compiled stable_retro core: they run inside their
+      # own container, created by the test itself.
+      - name: Stable Retro integration tests
+        run: mvn -B test -Dtest=StableRetroContainerTest

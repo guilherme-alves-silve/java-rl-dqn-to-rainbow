@@ -31,11 +31,11 @@ import static br.com.guialves.rflr.utils.PropUtils.getIntProp;
  */
 public class AgentC51NoisyNetDQNPERMain {
 
-    static void main() {
+    public static void main() {
         run();
     }
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         var opts = parseArgs(args, AgentC51NoisyNetDQNPERMain.class.getSimpleName());
         run(opts);
     }

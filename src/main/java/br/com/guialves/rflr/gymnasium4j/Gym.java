@@ -104,8 +104,8 @@ public class Gym {
          * <p>
          * The imports are placed twice on purpose: once at module level, for the
          * process that creates the environment, and once inside {@code _init()}, for
-         * the worker processes spawned by {@code AsyncVectorEnv} — a worker is a brand
-         * new interpreter that does not inherit the parent's registry.
+         * the worker processes spawned by {@code AsyncVectorEnv} — a worker is a brand-new
+         * interpreter that does not inherit the parent's registry.
          * </p>
          *
          * @return the Python script

@@ -28,11 +28,11 @@ import static java.lang.System.getProperty;
  */
 public class AgentNoisyDuelingNetDDQNMain {
 
-    static void main() {
+    public static void main() {
         run();
     }
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         var opts = parseArgs(args, AgentNoisyDuelingNetDDQNMain.class.getSimpleName());
         run(opts);
     }

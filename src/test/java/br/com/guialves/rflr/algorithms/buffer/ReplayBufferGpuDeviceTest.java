@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.managedArrayCount;
 import static br.com.guialves.rflr.djlutils.DJLUtils.gpuCount;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -157,6 +158,15 @@ class ReplayBufferGpuDeviceTest {
                 assertEquals(Device.cpu(), samples.rewards().getDevice());
                 assertEquals(Device.cpu(), samples.nextStates().getDevice());
                 assertEquals(Device.cpu(), samples.dones().getDevice());
+
+                // The device is not enough: the mini batch must also be readable. On a
+                // CPU-only engine the manager of the sample is on the CPU, exactly like
+                // the buffer, and the move to the device of the manager used to release
+                // the batch that it returned.
+                assertDoesNotThrow(() -> samples.states().toFloatArray(),
+                        "the states must not be released: the forward pass reads them");
+                assertDoesNotThrow(() -> samples.nextStates().toFloatArray(),
+                        "the next states must not be released: the forward pass reads them");
             }
             buffer.close();
         }

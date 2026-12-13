@@ -74,11 +74,11 @@ public class AgentCNNRainbowDQNMain {
      */
     private static final int BUFFER_CAPACITY = 1_000_000;
 
-    static void main() {
+    public static void main() {
         run();
     }
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         var opts = parseArgs(args, AgentCNNRainbowDQNMain.class.getSimpleName());
         run(opts);
     }
