@@ -1,9 +1,32 @@
-# Implementation of Rainbow-DQN (and it's derivatives) in Java 
+# Implementation of Rainbow-DQN (and it's derivatives) in Java
+
+**Reinforcement learning in Java, from the environment to the gradient update.** DQN and its
+six successors — up to the full **Rainbow** — are trained from Java against
+[Gymnasium](https://gymnasium.farama.org/) environments: the tensors are handled by
+[DJL](https://djl.ai/), the Python side is reached through
+[JavaCPP](https://github.com/bytedeco/javacpp-presets) and an embedded CPython, and
+[CARLA](https://carla.org/) is supported as a driving environment.
+
+- **16 agents** — DQN → Double → PER → Dueling → n-Step → Noisy Nets → C51 → Rainbow,
+  on LunarLander, Pong, Galaxian and CARLA.
+- **One command** — a Docker image with the JDK, the Python environment, the Maven
+  repository and the CUDA runtime baked in: `docker compose run --rm train-cpu`.
+- **CPU or GPU** — the same code trains on both, and the CPU path is covered by the
+  test suite.
+- **842 tests** — including a memory-leak test that samples the DJL managers during the
+  training, and a container test that drives a real Stable Retro environment inside Linux.
+
+> **Neural Palace** is the project behind the diagrams and the articles of this
+> repository: [neuralpalace.substack.com](https://neuralpalace.substack.com) —
+> *Video Games and Reinforcement Learning*, *How to Never Forget Deep Q-Networks* and
+> *Building the Core for the Autonomous Car*.
+
+![Neural Palace — reinforcement learning in Java, from Gymnasium to CARLA](docs/explanations/general/header_neural_palace.jpg)
 
 ## My articles
-- [Connecting Java Reinforcement Learning to Python Gymnasium](https://javapro.io/2026/07/29/connecting-java-reinforcement-learning-to-python-gymnasium/)
+- [Connecting Java Reinforcement Learning to Python Gymnasium (JavaPRO)](https://javapro.io/2026/07/29/connecting-java-reinforcement-learning-to-python-gymnasium/)
   - [Substack](https://guilhermealvessilveira.substack.com/p/connecting-java-reinforcement-learning)
-- [Building the Core for the Autonomous Car](https://javapro.io/2026/09/08/building-the-core-for-the-autonomous-car/)
+- [Building the Core for the Autonomous Car (JavaPRO)](https://javapro.io/2026/09/08/building-the-core-for-the-autonomous-car/)
   - [Substack](https://neuralpalace.substack.com/p/building-the-core-for-the-autonomous)
 - [How to Never Forget Deep Q-Networks: Memory Palaces Meet Reinforcement Learning](https://neuralpalace.substack.com/p/how-to-never-forget-deep-q-networks)
 
@@ -186,6 +209,23 @@ mvn compile exec:java -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentDQNM
 | `br.com.guialves.rflr.execs.carla.CarlaRainbowDQNMain` | `CarlaEnv` | `carla_rainbow_dqn` |
 | `br.com.guialves.rflr.execs.carla.CarlaFinerRainbowDQNMain` | `CarlaEnv` | `carla_rainbow_dqn_finer` |
 
+### How an agent works
+
+The DQN agent (Atari Pong, CNN) end to end: the environment, the preprocessing wrappers,
+the replay buffer, the mini-batch, the online and the target networks, and the learning
+step.
+
+![DQN agent (CNN) for Atari Pong](docs/explanations/general/dqn_agent_architecture.jpg)
+
+The same for the headline agent of the project — the full Rainbow, with 64 environments,
+n-step, PER, C51, dueling and noisy nets:
+
+![Rainbow DQN agent (CNN) for Atari Galaxian](docs/explanations/general/rainbow_agent_architecture.jpg)
+
+And the network of the CNN agents, with the shape of every tensor:
+
+![The CNN of the agents: convolution stack, flatten and linear layers](docs/explanations/general/explanation_cnn_neuralnets_java.jpg)
+
 A full Rainbow run on Galaxian (the headline agent of the project):
 
 ```bash
@@ -336,6 +376,11 @@ The three accepted shapes are:
 | `LunarLander-v3_1787202869783_rainbow_dqn-0000` | `./output_models/<algorithm>/` | `0000` |
 | `/abs/path/LunarLander-v3_1787202869783_rainbow_dqn` | `/abs/path` | the highest one |
 
+The same from the IDE (IntelliJ), with the model loaded from an absolute path and the
+parameters of the agent in the VM options:
+
+![IntelliJ run configuration: --load-model with an absolute path](docs/explanations/general/example_idea_part_2.jpg)
+
 ### Training inside Docker
 
 The compose file wraps the same commands. The agent is selected with the `MAIN_CLASS`
@@ -471,6 +516,8 @@ environment. The batch is assembled by sampling every environment and concatenat
 results in environment order. **The batch size must be divisible by the number of
 environments.**
 
+![NEnvReplayBuffer: one buffer per environment](docs/explanations/general/nenv_replay_buffer.jpg)
+
 **Auto-reset** — the vectorized environments use the gymnasium default
 (`autoreset_mode = NEXT_STEP`): the observation returned by a step that terminates an
 environment is its **final** observation, and the **next** step returns the observation of
@@ -478,6 +525,41 @@ the freshly reset environment. Therefore the vectorized loop has no special case
 it stores the transition with the observation that the step returned, and the next step
 starts from that same observation. The `terminated`/`truncated` flags always belong to the
 transition that ends at the step they were returned with.
+
+![episodesStart: skipping the autoreset step](docs/explanations/general/episodes_start_flags.jpg)
+
+The vectorized flow in action — 64 environments of Atari Galaxian rendered side by side
+by the agent that is training them:
+
+![64 environments of Atari Galaxian training in parallel](docs/explanations/general/parallel-run-galaxian-java-rl.jpg)
+
+## Testing
+
+The suite does not only test the units: `MemoryLeakTest` **trains an agent** and samples
+the DJL managers during the training, looking for the resources that grow.
+
+![MemoryLeakTest: trend and spread measure different things](docs/explanations/general/memory_leak_test.jpg)
+
+- **trend** — the median of the last third of the samples minus the median of the first
+  third: it catches the leak that keeps growing during the whole training.
+- **spread** — the interquartile range of the samples: it catches the leak that grows
+  inside each episode and is released with it (the "saw tooth" pattern).
+
+Both must stay under **16** (`MAX_GROWTH`). The test also checks the bound of the replay
+buffer, the structure of the networks and the number of managers.
+
+```bash
+mvn test
+```
+
+or, inside the image that carries the Python environment:
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm test
+```
+
+The Stable Retro integration tests are the only ones that need the Linux container (see
+[the section above](#the-stable-retro-integration-test)).
 
 ## Optimization
 
@@ -515,6 +597,65 @@ Resources for Part 3 of the series:
 2. [CARLA Simulator - Python API (Intermediate)](https://blog.wuhanstudio.uk/blog/carla-tutorial-intermediate/)
 3. [CARLA Simulator - Python API (Advanced)](https://blog.wuhanstudio.uk/blog/carla-tutorial-advanced/)
 4. [The CARLA Coordinate System](https://blog.wuhanstudio.uk/blog/carla-coordinate/)
+
+### The observation pipeline
+
+The camera, the lidar raster and the sensors are packed **once** into a flat vector per
+sample (53252 values), and each block is sliced back inside the network — the replay
+buffer, the PER, the n-step, the C51, the dueling and the noisy nets keep handling a
+single `NDArray` per observation.
+
+![CARLA observation: pack once, slice inside the network](docs/explanations/carla/carla_pack_flow.jpg)
+
+### The lidar rasterizer
+
+The point cloud is unpacked into direct buffers (without a copy), the magnitude is
+computed by one native SIMD call, the closest point of each cell is kept, and the depth
+raster becomes a `(1, cells, cells)` array:
+
+![The lidar rasterizer: from the point cloud to the depth raster](docs/explanations/carla/lidar_rasterizer.jpg)
+
+### The coordinate system
+
+CARLA is **left-handed**: the yaw is a rotation around `z`, and the top view has the `y`
+axis pointing down, so the heading vector is `(cos(yaw), sin(yaw))`:
+
+![CARLA is left-handed: the yaw and the top view](docs/explanations/carla/yaw_carla.jpg)
+
+### The CARLA bindings on Maven Central
+
+The JavaCPP bindings of CARLA are published to the Maven Central, so this project
+consumes them like any other artifact:
+
+```xml
+<dependency>
+    <groupId>io.github.guilherme-alves-silve</groupId>
+    <artifactId>carla-simulator-javacpp</artifactId>
+    <version>0.3.0</version>
+    <classifier>${os.detected.classifier}</classifier>
+</dependency>
+```
+
+The release cycle on the Central Portal: the deployment is **validated** by the
+validators...
+
+![The deployment validated](docs/explanations/mvn_repository/step-1.jpg)
+
+...then it starts to be **published**...
+
+![The deployment publishing](docs/explanations/mvn_repository/step-2.jpg)
+
+...and ends up **published**, with the coordinates of the artifact:
+
+![The deployment published](docs/explanations/mvn_repository/step-3.jpg)
+
+Before the release, the repository carried two versions...
+
+![The artifact before the release](docs/explanations/mvn_repository/step-4.jpg)
+
+...and now it carries three:
+
+![The artifact with the new version](docs/explanations/mvn_repository/step-5.jpg)
 
 ## Extras
 
