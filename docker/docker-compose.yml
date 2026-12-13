@@ -12,7 +12,12 @@
 #
 # NOTE: the paths are relative to THIS file (docker/), so the project root is "..".
 # NOTE: the Maven repository of the image (/root/.m2) is NOT mounted: it is the warm cache
-#       that makes `mvn -o` work inside the container.
+#       that makes `mvn -o` work inside the container. A named volume on /root/.m2 would
+#       keep that cache between the runs, but Docker seeds it only once: after the image
+#       is rebuilt with a new dependency, the stale volume makes `mvn -o` fail with
+#       "has not been downloaded before". If you want it anyway, add
+#       "maven-cache:/root/.m2" to the volumes and reset it with
+#       "docker volume rm java-rl-dqn-to-rainbow_maven-cache" after a pom change.
 
 services:
   train:
@@ -75,6 +80,10 @@ services:
     shm_size: "4gb"
     # "gpus" is honored by "docker compose run"; the "deploy" block below is
     # the one honored by "docker compose up".
+    # On Podman (or on Docker with the CDI enabled) the GPU is exposed with the CDI
+    # instead: "devices: [nvidia.com/gpu=all]", which needs the NVIDIA Container
+    # Toolkit configured with "nvidia-ctk cdi generate". The two cannot be used
+    # together: the Compose rejects a service that declares both.
     gpus: all
     deploy:
       resources:

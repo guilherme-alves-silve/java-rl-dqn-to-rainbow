@@ -11,6 +11,7 @@ import br.com.guialves.rflr.execs.games.atari.AgentCNNRainbowDQNMain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -61,8 +62,15 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * <p>The first snapshots are taken while the environment is still warming up (the vectorized
  * environment creates the initial observation of the 64 environments after the first step). That
  * one time allocation is not part of the comparison: see {@link #WARM_UP_FRACTION}.</p>
+ *
+ * <h2>Why these tests are tagged as slow</h2>
+ * <p>Each test trains an agent for {@link #FRAMES_LIMIT} frames and compares the whole series of
+ * snapshots: they are by far the slowest tests of the suite. They carry the JUnit tag
+ * {@code slow}, so the CI (which runs the light tests) leaves them out. Run them locally with
+ * {@code mvn test -Dtest.excludedGroups=integration}.</p>
  */
 @DisplayName("Memory leak regression tests")
+@Tag("slow")
 class MemoryLeakTest {
 
     private static final String FRAMES_LIMIT = "2500";

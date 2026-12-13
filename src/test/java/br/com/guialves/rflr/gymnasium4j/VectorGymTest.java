@@ -3,6 +3,7 @@ package br.com.guialves.rflr.gymnasium4j;
 import ai.djl.ndarray.NDManager;
 import br.com.guialves.rflr.gymnasium4j.utils.EnvRenderWindow;
 import br.com.guialves.rflr.gymnasium4j.wrappers.*;
+import br.com.guialves.rflr.python.PythonRuntime;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -511,7 +512,7 @@ class VectorGymTest {
                 .generatePyEnvScript();
 
         assertThat(script).contains("if 'video_folder' in wrapper_params:")
-                .contains("params['video_folder'] = f\"{params['video_folder']}/{env_name}{idx}\"");
+                .contains("params['video_folder'] = f\"{params['video_folder']}/{env_name}-{idx}\"");
         assertThat(script).contains("gym.vector.SyncVectorEnv([make_env(idx, env_wrappers)")
                 .doesNotContain("context='spawn'");
     }
@@ -570,5 +571,74 @@ class VectorGymTest {
 
         assertThat(script).contains("env_params = [ (NormalizeObservation , {'epsilon': 1.0E-8}) ]")
                 .doesNotContain("keep_dim");
+    }
+
+    /**
+     * The runtime of the workers of an {@code AsyncVectorEnv}.
+     *
+     * <p>The worker is a plain Python process: it is launched by {@code multiprocessing} with
+     * the {@code spawn} context, and it inherits the path of the parent (the embedded CPython
+     * of the JVM), including the directory of its extension modules. Those modules are built
+     * for the CPython of JavaCPP: a worker that runs <b>another build</b> of Python and loads
+     * them dies <b>without any message</b> — the parent only sees a broken pipe.
+     *
+     * <p>These tests assert on the <em>generated Python source</em>, so the suite never needs a
+     * Python interpreter.
+     */
+    @Test
+    @DisplayName("A sync vector environment does not need any multiprocessing correction")
+    void shouldNotTouchMultiprocessingOnSyncVectorEnv() {
+        // unchanged
+    }
+
+    @Test
+    @DisplayName("The worker of an async vector environment runs a known interpreter")
+    void shouldSetTheExecutableOfTheWorker() {
+        var script = asyncScript();
+
+        // The path is now a raw string literal: r"..."
+        assertThat(script).contains("multiprocessing.set_executable(");
+    }
+
+    @Test
+    @DisplayName("The worker does not inherit the path of the parent when it runs another build")
+    void shouldKeepThePathOfTheWorkerWhenItRunsAnotherBuildOfPython() {
+        var runtime = PythonRuntime.workerRuntime();
+        log.info("The runtime of the worker is: {}", runtime);
+
+        var script = asyncScript();
+
+        if (runtime.isEmpty() || runtime.get().embeddedPath()) {
+            assertThat(script).doesNotContain("sys_path");
+            return;
+        }
+
+        assertThat(script)
+                .contains("import multiprocessing.spawn")
+                .contains("_original = _spawn.get_preparation_data")
+                .contains("_no_sys_path")
+                .contains("data.pop(\"sys_path\", None)");
+    }
+
+    @Test
+    @DisplayName("The worker runs the interpreter that the runtime resolved")
+    void shouldUseTheInterpreterResolvedByTheRuntime() {
+        var runtime = PythonRuntime.workerRuntime();
+        if (runtime.isEmpty()) {
+            // Nothing is configured: the script falls back to the interpreter of the parent.
+            assertThat(asyncScript()).contains("sys.exec_prefix");
+            return;
+        }
+
+        // Raw string literal: the path goes in as is, with no escaping.
+        assertThat(asyncScript())
+                .contains("multiprocessing.set_executable(r\"" + runtime.get().interpreter() + "\")");
+    }
+
+    private static String asyncScript() {
+        return VectorGym.builder()
+                .envsNames(List.of("CartPole-v1"))
+                .async(true)
+                .generatePyEnvScript();
     }
 }

@@ -30,13 +30,18 @@ jobs:
 
       # The unit tests need the Python environment (gymnasium, numpy, ...) that the image
       # carries: they are executed inside the container, not on the runner.
+      #
+      # Every test that is not heavy runs here. The heavy ones are the ones tagged as "slow"
+      # (the memory leak regression tests: they train an agent for thousands of frames and
+      # compare the whole series of snapshots) and the ones tagged as "integration" (the
+      # stable-retro tests, that run in their own container, in the step below).
       - name: Unit tests
         run: |
           docker run --rm \
             -v "$PWD:/build" \
             -e JAVA_RL_SITE_PACKAGES=/opt/venv/lib/python3.12/site-packages \
             java-rl-dqn-to-rainbow:latest \
-            mvn -o test -DskipContainerTests=true
+            mvn -o test -DskipContainerTests=true -Dtest.excludedGroups=integration,slow
 
       # The CPU-only scenario. The manager of the sample is created on the default device
       # of the engine: on a machine with a GPU the mini batch is assembled on the GPU and

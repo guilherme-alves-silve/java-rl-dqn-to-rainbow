@@ -45,6 +45,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Python 3.12 must match the embedded CPython of the JVM (cpython 3.12.1 / JavaCPP),
 # otherwise the compiled extensions of the site-packages are not loadable.
+#
+# The packages are the 3.12 ones (python3.12-venv, python3.12-dev) and NOT the generic
+# python3-venv/python3-dev: the base image has no Python at all, the deadsnakes PPA above
+# brings the 3.12, and the stock python3-dev of jammy is the 3.10. The stable-retro core
+# is compiled against the headers of the interpreter that creates the virtualenv, so a
+# 3.10 toolchain would build a core that the embedded CPython 3.12 cannot load.
 RUN python3.12 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir --upgrade pip wheel \
     && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt \
@@ -70,7 +76,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends maven \
 
 WORKDIR /build
 COPY pom.xml .
-RUN mvn -B -q dependency:go-offline \
+# The retry handler is raised because of the DJL PyTorch native: it is a 2.4 GB jar, and
+# a connection that dies in the middle of the transfer makes the whole build fail.
+RUN mvn -B -q -Dmaven.wagon.http.retryHandler.count=5 dependency:go-offline \
     && mvn -B -q test -DskipTests \
     && mvn -B -q org.apache.maven.plugins:maven-surefire-plugin:3.3.0:help \
     && mvn -B -q dependency:get -Dartifact=org.apache.maven.surefire:surefire-junit-platform:3.3.0
@@ -90,14 +98,21 @@ ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 
 # python3.12 is installed here (and not only in the builder stage) because the
-# virtualenv created there is a set of symlinks to /usr/bin/python3.12: without the
-# interpreter, `python` and `pip` inside the container are broken.
+# virtualenv created there is a set of symlinks to /usr/bin/python3.12: without
+# the interpreter, `python` and `pip` inside the container are broken.
+#
+# libffi7 is the library that the CPython embedded in the JVM (JavaCPP) links to: its
+# "_ctypes" extension needs libffi.so.7, while the system libraries of jammy only provide
+# libffi.so.8. Without it, "import ctypes" fails inside the embedded interpreter and the
+# ASYNC vector environments die (the child process that imports gymnasium cannot load
+# _ctypes).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         software-properties-common ca-certificates gnupg \
     && add-apt-repository -y ppa:deadsnakes/ppa \
     && apt-get update && apt-get install -y --no-install-recommends \
         python3.12 \
         maven \
+        libffi7 \
         libgl1 \
         libglib2.0-0 \
         libsm6 \

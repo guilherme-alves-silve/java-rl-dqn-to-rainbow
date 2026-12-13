@@ -11,7 +11,9 @@
 #      be in the offline repository yet).
 #
 # The last line is the marker the host test waits for, so it must always be printed.
-
+#
+# NOTE: this script is executed inside the container: it MUST keep the LF line endings.
+# A shebang with CRLF makes the container fail with "exec format error".
 set -u
 
 cd /build

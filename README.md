@@ -73,6 +73,7 @@ Agent DQN execution:
 ### Related courses and projects:
 - [Rainbow is all you need](https://github.com/Curt-Park/rainbow-is-all-you-need)
 - [Advanced Reinforcement Learning in Python: cutting-edge DQNs](https://www.udemy.com/course/advanced-deep-qnetworks)
+- [CARLA JavaCPP integration](https://github.com/guilherme-alves-silve/carla-simulator-javacpp) — the JavaCPP bindings of CARLA used by the Part 3, published on the Maven Central
 
 ### Related Papers (same as "Rainbow is all you need" project)
 
@@ -561,6 +562,21 @@ docker compose -f docker/docker-compose.yml run --rm test
 The Stable Retro integration tests are the only ones that need the Linux container (see
 [the section above](#the-stable-retro-integration-test)).
 
+### The light tests and the heavy tests
+
+The memory leak tests train an agent for thousands of frames and compare the whole series of
+snapshots: they are by far the slowest tests of the suite, so they carry the JUnit tag
+`slow`. The CI runs the light tests only, and the tag is what tells it which ones to leave
+out:
+
+```bash
+mvn test -Dtest.excludedGroups=integration,slow   # the light tests (what the CI runs)
+mvn test -Dtest.excludedGroups=integration        # everything but the integration tests
+```
+
+The `integration` tag is the default of the `test.excludedGroups` property of the `pom.xml`,
+so a plain `mvn test` already skips the Stable Retro integration tests.
+
 ## Optimization
 
 TODO:
@@ -624,8 +640,10 @@ axis pointing down, so the heading vector is `(cos(yaw), sin(yaw))`:
 
 ### The CARLA bindings on Maven Central
 
-The JavaCPP bindings of CARLA are published to the Maven Central, so this project
-consumes them like any other artifact:
+The JavaCPP bindings of CARLA live in their own repository,
+[`guilherme-alves-silve/carla-simulator-javacpp`](https://github.com/guilherme-alves-silve/carla-simulator-javacpp),
+and are published to the Maven Central, so this project consumes them like any other
+artifact:
 
 ```xml
 <dependency>

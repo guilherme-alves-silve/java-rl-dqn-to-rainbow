@@ -40,6 +40,15 @@
     <mlflow.version>3.11.1</mlflow.version>
     <testcontainers.version>2.0.5</testcontainers.version>
     <apache.text.version>1.15.0</apache.text.version>
+    <!--
+      The JUnit tags that are NOT run by the default build.
+      "integration": the stable-retro integration tests (they need the compiled Python core,
+                     so they run inside the container, in their own image).
+      "slow":        the heavy tests (the memory leak regression tests, that train an agent for
+                     thousands of frames and compare the whole series of snapshots).
+      The CI runs the light tests with "-Dtest.excludedGroups=integration,slow".
+    -->
+    <test.excludedGroups>integration</test.excludedGroups>
   </properties>
 
   <dependencyManagement>
@@ -254,8 +263,10 @@
           <artifactId>maven-surefire-plugin</artifactId>
           <version>3.3.0</version>
           <configuration>
-            <!-- The integration tests (tagged "integration") only run when they are asked for -->
-            <excludedGroups>integration</excludedGroups>
+            <!-- The integration tests (tagged "integration") only run when they are asked for.
+                 The property makes the list configurable: the CI adds the "slow" tag to the
+                 list, so the heavy tests are left out of the CI build. -->
+            <excludedGroups>${test.excludedGroups}</excludedGroups>
             <argLine>-XX:+EnableDynamicAgentLoading --enable-native-access=ALL-UNNAMED</argLine>
             <!-- The default includes, plus the *IT classes (StableRetroEnvIT) -->
             <includes>
