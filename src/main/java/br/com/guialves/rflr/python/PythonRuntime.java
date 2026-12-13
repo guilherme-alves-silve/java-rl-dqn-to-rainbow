@@ -207,10 +207,7 @@ public final class PythonRuntime {
      * and never calls {@code Py_DECREF}. See {@link #decRef(PyObject)}.</p>
      */
     public static String toStr(PyObject obj, String msg) {
-        if (null == obj || Py_IsNone(obj) == 1) {
-            return null;
-        }
-
+        if (isPyNull(obj)) return null;
         var pyStr = PyObject_Str(obj);
         try {
             if (pyStr == null) {
@@ -453,9 +450,8 @@ public final class PythonRuntime {
     }
 
     public static void incRef(PyObject obj) {
-        if (obj != null && !obj.isNull()) {
-            Py_INCREF(obj);
-        }
+        if (isPyNull(obj)) return;
+        Py_INCREF(obj);
     }
 
     /**
@@ -476,9 +472,8 @@ public final class PythonRuntime {
      * @param obj the reference to release, may be {@code null}
      */
     public static void decRef(PyObject obj) {
-        if (obj != null && !obj.isNull()) {
-            Py_DECREF(obj);
-        }
+        if (isPyNull(obj)) return;
+        Py_DECREF(obj);
     }
 
     public static void refDecSafe(PyObject obj) {
@@ -495,6 +490,7 @@ public final class PythonRuntime {
     }
 
     public static long refCount(PyObject obj) {
+        if (isPyNull(obj)) return 0L;
         return Py_REFCNT(obj);
     }
 

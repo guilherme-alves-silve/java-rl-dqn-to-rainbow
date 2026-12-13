@@ -19,13 +19,24 @@
 # ---------------------------------------------------------------------------
 # Stage 1: the Python environment (gymnasium, shimmy and the stable-retro core)
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:25-jdk AS python-builder
+FROM eclipse-temurin:25-jdk-jammy AS python-builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        software-properties-common ca-certificates gnupg \
+    && add-apt-repository -y ppa:deadsnakes/ppa \
+    && apt-get update && apt-get install -y --no-install-recommends \
+        python3.12 maven libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 ffmpeg \
+    && apt-get purge -y software-properties-common gnupg \
+    && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/*
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+COPY stable-retro/requirements.txt /tmp/requirements.txt
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 \
-        python3-venv \
+        python3.12-venv \
         python3-dev \
         build-essential \
         cmake \
@@ -36,20 +47,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Python 3.12 must match the embedded CPython of the JVM (cpython 3.12.1 / JavaCPP),
 # otherwise the compiled extensions of the site-packages are not loadable.
-RUN python3 -m venv /opt/venv \
+RUN python3.12 -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir --upgrade pip wheel \
-    && /opt/venv/bin/pip install --no-cache-dir \
-        "gymnasium[atari,other]==0.29.1" \
-        "shimmy>=2.1.0" \
-        "ale-py==0.10.1" \
-        "autorom[accept-rom-license]" \
-        "numpy<2.0" \
+    && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt \
     && /opt/venv/bin/pip install --no-cache-dir stable-retro
 
 # ---------------------------------------------------------------------------
 # Stage 2: the Maven dependencies of the project (so the container runs offline)
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:25-jdk AS maven-builder
+FROM eclipse-temurin:25-jdk-jammy AS maven-builder
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends maven \
@@ -62,12 +68,12 @@ RUN mvn -B -q dependency:go-offline || true
 # ---------------------------------------------------------------------------
 # Stage 3: the CUDA runtime (the DJL PyTorch native needs it)
 # ---------------------------------------------------------------------------
-FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu24.04 AS cuda
+FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04 AS cuda
 
 # ---------------------------------------------------------------------------
 # Stage 4: the image
 # ---------------------------------------------------------------------------
-FROM eclipse-temurin:25-jdk AS runtime
+FROM eclipse-temurin:25-jdk-jammy AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1
