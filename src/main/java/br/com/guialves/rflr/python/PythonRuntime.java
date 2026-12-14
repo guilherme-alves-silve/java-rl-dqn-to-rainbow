@@ -12,6 +12,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 
 import static br.com.guialves.rflr.python.PythonTypeChecks.isPyNull;
 import static org.bytedeco.cpython.global.python.*;
@@ -19,6 +22,7 @@ import static org.bytedeco.cpython.global.python.*;
 @Slf4j
 public final class PythonRuntime {
 
+    public static final String DEFAULT_PYTHON_VERSION = "3.12";
     public static final String JAVA_RL_SITE_PACKAGES = "JAVA_RL_SITE_PACKAGES";
     private static final boolean DEBUG = false;
     private static boolean initialized = false;
@@ -32,15 +36,136 @@ public final class PythonRuntime {
         var path = org.bytedeco.cpython.presets.python.cachePackages();
         path = Arrays.copyOf(path, path.length + 1);
 
-        var sitePackages = System.getProperty(JAVA_RL_SITE_PACKAGES,
-                System.getenv(JAVA_RL_SITE_PACKAGES));
+        var sitePackages = sitePackagesPath().orElseThrow(() -> new IllegalStateException(
+                "It's mandatory to pass property/env " + JAVA_RL_SITE_PACKAGES));
 
-        if (null == sitePackages) {
-            throw new IllegalStateException("It's mandatory to pass property/env JAVA_RL_SITE_PACKAGES");
+        path[path.length - 1] = sitePackages;
+        return path;
+    }
+
+    /**
+     * The interpreter that the workers of an asynchronous vector environment must run, and
+     * whether the worker must keep the path of its own interpreter.
+     *
+     * @param interpreter the interpreter of the worker
+     * @param ownVenvPath true when the worker must keep the path of its own interpreter,
+     *                instead of inheriting the path of the parent (the embedded CPython)
+     */
+    public record WorkerRuntime(String interpreter,
+                                boolean ownVenvPath) {
+        public boolean embeddedPath() {
+            return !ownVenvPath;
+        }
+    }
+
+    /**
+     * Resolves the runtime of the workers of an asynchronous vector environment.
+     *
+     * <p>The worker is a plain Python process, launched by {@code multiprocessing} with the
+     * {@code spawn} context. It runs the interpreter of the virtualenv configured with
+     * {@link #JAVA_RL_SITE_PACKAGES} and keeps its own path: the worker inherits the path of
+     * the parent (the embedded CPython) otherwise, and the extension modules of that build
+     * of Python kill it without any message.
+     *
+     * <p>When there is no virtualenv, the worker runs the interpreter of the embedded CPython
+     * and inherits the path of the parent: same build, same extension modules, nothing to mix.
+     *
+     * @return the runtime of the workers, or empty when there is no interpreter at all
+     */
+    public static Optional<WorkerRuntime> workerRuntime() {
+        return virtualEnvInterpreter()
+                .map(interpreter -> new WorkerRuntime(interpreter, true))
+                .or(() -> embeddedInterpreter().map(interpreter -> new WorkerRuntime(interpreter, false)));
+    }
+
+    /**
+     * The interpreter of the virtualenv that owns the site-packages of
+     * {@link #JAVA_RL_SITE_PACKAGES}.
+     *
+     * <p>The root of the virtualenv is the directory that has the {@code pyvenv.cfg} file,
+     * and the packages of the virtualenv are in the {@code site-packages} directory below it.
+     */
+    private static Optional<String> virtualEnvInterpreter() {
+        var sitePackages = sitePackagesPath();
+        if (sitePackages.isEmpty() || !"site-packages".equals(sitePackages.get().getName())) {
+            return Optional.empty();
         }
 
-        path[path.length - 1] = new File(sitePackages);
-        return path;
+        for (var dir = sitePackages.get().getParentFile(); dir != null; dir = dir.getParentFile()) {
+            if (new File(dir, "pyvenv.cfg").isFile()) {
+                return interpreterOf(dir);
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    /**
+     * The interpreter that ships with the embedded CPython.
+     */
+    private static Optional<String> embeddedInterpreter() {
+        try {
+            var packages = org.bytedeco.cpython.presets.python.cachePackages();
+            if (packages.length == 0) {
+                return Optional.empty();
+            }
+
+            // The first package is the "lib" directory of the build: its parent is the prefix.
+            var prefix = packages[0].getParent();
+            return (prefix == null) ? Optional.empty() : interpreterOf(new File(prefix));
+        } catch (IOException e) {
+            log.warn("The cache of the embedded CPython is not available: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The Python interpreter of a prefix: a virtualenv or the embedded CPython.
+     */
+    private static Optional<String> interpreterOf(File prefix) {
+        var candidates = isWindows()
+                ? List.of(new File(prefix, "Scripts/python.exe"), new File(prefix, "python.exe"))
+                : List.of(new File(prefix, "bin/python3"),
+                        new File(prefix, "bin/python%s".formatted(DEFAULT_PYTHON_VERSION)),
+                        new File(prefix, "bin/python"));
+
+        for (var candidate : candidates) {
+            if (!candidate.isFile()) continue;
+
+            // The cache of JavaCPP extracts the binary without the permission to execute.
+            makeExecutable(candidate);
+            return Optional.of(candidate.getAbsolutePath());
+        }
+
+        return Optional.empty();
+    }
+
+    /**
+     * The site-packages of the Python environment, as configured by
+     * {@link #JAVA_RL_SITE_PACKAGES}.
+     */
+    private static Optional<File> sitePackagesPath() {
+        var sitePackages = System.getProperty(JAVA_RL_SITE_PACKAGES,
+                System.getenv(JAVA_RL_SITE_PACKAGES));
+        return (null == sitePackages || sitePackages.isBlank())
+                ? Optional.empty()
+                : Optional.of(new File(sitePackages));
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "")
+                .toLowerCase(Locale.ROOT)
+                .startsWith("windows");
+    }
+
+    private static void makeExecutable(File file) {
+        if (file.canExecute()) return;
+
+        if (file.setExecutable(true)) {
+            log.info("The interpreter {} was extracted without the permission to execute: fixed", file);
+        } else {
+            log.warn("Cannot make the interpreter {} executable", file);
+        }
     }
 
     @SneakyThrows
@@ -149,11 +274,6 @@ public final class PythonRuntime {
 
     /**
      * Evaluates a Python expression in the runtime globals.
-     * <p>{@code PyRun_StringFlags} returns a <b>new</b> reference. The
-     * {@code try-with-resources} block below does <b>not</b> release it (see
-     * {@link #decRef(PyObject)}), so the returned object stays valid and the
-     * caller owns the reference: it must be released with
-     * {@link #decRef(PyObject)} or {@link #decRef(PyObject)}.</p>
      *
      * @param expression the expression to evaluate
      * @return the resulting object, as a new reference owned by the caller
@@ -197,14 +317,6 @@ public final class PythonRuntime {
 
     /**
      * Converts a Python object to its {@code str} representation.
-     * <p><b>Reference ownership:</b> {@code PyObject_Str} and
-     * {@code PyUnicode_AsUTF8String} both return a <i>new</i> reference, so they
-     * are released here. {@code PyBytes_AsString} returns a <i>borrowed</i>
-     * reference and must not be released.</p>
-     * <p>Note that {@code try-with-resources} cannot be used to release a
-     * {@link PyObject}: the JavaCPP binding declares {@code PyObject} as
-     * {@code @Opaque} without a deallocator, therefore {@code close()} is a no-op
-     * and never calls {@code Py_DECREF}. See {@link #decRef(PyObject)}.</p>
      */
     public static String toStr(PyObject obj, String msg) {
         if (isPyNull(obj)) return null;

@@ -1,0 +1,17 @@
+# The build context must stay small: everything that is not needed to build the image is
+# excluded (the virtualenvs alone are hundreds of megabytes).
+.git
+.gitignore
+.idea
+.run
+target
+**/target
+.venv
+**/.venv
+# The MSYS2 virtualenv of the host (736 MB, ~30k files): the image builds its own
+# /opt/venv (Python 3.12) and only copies stable-retro/requirements.txt, so this
+# folder must never enter the build context.
+gymnasium/venv
+output_models
+output_evaluations
+docs

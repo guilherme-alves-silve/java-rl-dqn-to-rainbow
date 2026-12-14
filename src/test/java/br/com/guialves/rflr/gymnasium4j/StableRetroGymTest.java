@@ -130,7 +130,7 @@ class StableRetroGymTest {
                 .generatePyEnvScript();
 
         assertThat(script).contains("if 'video_folder' in wrapper_params:")
-                .contains("params['video_folder'] = f\"{params['video_folder']}/{env_name}{idx}\"");
+                .contains("params['video_folder'] = f\"{params['video_folder']}/{env_name}-{idx}\"");
     }
 
     @Test
@@ -331,6 +331,11 @@ class StableRetroGymTest {
      * Building a Stable Retro env imports the {@code stable_retro} Python package, which only
      * installs on Linux. The assumption makes the test run automatically under WSL2 and skip on
      * Windows, instead of relying on an annotation that goes stale as soon as you switch host.
+     *
+     * <p>The game is {@code Airstriker-Genesis-v0} because it is the only Stable Retro game whose
+     * ROM is redistributed inside the {@code stable_retro} wheel itself. Every other game needs a
+     * ROM file that the user owns, which would make this test impossible to run on a fresh
+     * machine (and on the CI).</p>
      */
     @Test
     void shouldBuildRetroVectorEnvFromEnvName() {
@@ -339,10 +344,10 @@ class StableRetroGymTest {
                 "requires the stable_retro Python package, which only installs on Linux/WSL2");
 
         try (var env = StableRetroGym.builder()
-                .envName("MegaMan-Nes-v0")
+                .envName("Airstriker-Genesis-v0")
                 .add(new DelayObservation(1))
                 .build()) {
-            assertThat(env.envName()).isEqualTo("MegaMan-Nes-v0");
+            assertThat(env.envName()).isEqualTo("Airstriker-Genesis-v0");
         }
     }
 }

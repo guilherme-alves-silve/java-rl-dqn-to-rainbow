@@ -48,8 +48,8 @@ public class Gym {
         protected EnvBuilder() {
             this.varEnvCode = UUID.randomUUID().toString().replace("-", "");
             this.importLibs = new ArrayList<>(1);
-            this.functionDefinitions = new ArrayList<>(1);
             this.importLibs.add("gymnasium as gym");
+            this.functionDefinitions = new ArrayList<>(1);
             this.functionDefinitions.add("""
             def make_env(idx: int, env_wrappers: tuple[str, dict]):
                 def _init():
@@ -60,7 +60,7 @@ public class Gym {
                     for wrapper, wrapper_params in wrappers:
                         params = dict(wrapper_params)
                         if 'video_folder' in wrapper_params:
-                            params['video_folder'] = f"{params['video_folder']}/{env_name}{idx}"
+                            params['video_folder'] = f"{params['video_folder']}/{env_name}-{idx}"
                         env = wrapper(env, **params)
                     return env
                 return _init
@@ -104,8 +104,8 @@ public class Gym {
          * <p>
          * The imports are placed twice on purpose: once at module level, for the
          * process that creates the environment, and once inside {@code _init()}, for
-         * the worker processes spawned by {@code AsyncVectorEnv} — a worker is a brand
-         * new interpreter that does not inherit the parent's registry.
+         * the worker processes spawned by {@code AsyncVectorEnv} — a worker is a brand-new
+         * interpreter that does not inherit the parent's registry.
          * </p>
          *
          * @return the Python script

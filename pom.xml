@@ -18,6 +18,13 @@
     <maven.compiler.release>25</maven.compiler.release>
     <djl.version>0.40.0</djl.version>
     <djl.native.version>2.5.1</djl.native.version>
+    <!--
+      The DJL PyTorch native is platform specific. DJL publishes "win-x86_64" for Windows and
+      "linux-x86_64" for Linux (the Docker image). The "djl-native-linux" profile below
+      overrides it when the build runs on Linux: without it, the container would carry the
+      Windows native and the PyTorch engine would not load.
+    -->
+    <djl.native.classifier>win-x86_64</djl.native.classifier>
     <mockito.version>5.21.0</mockito.version>
     <bytebuddy.version>1.17.7</bytebuddy.version>
     <lombok.version>1.18.42</lombok.version>
@@ -33,6 +40,15 @@
     <mlflow.version>3.11.1</mlflow.version>
     <testcontainers.version>2.0.5</testcontainers.version>
     <apache.text.version>1.15.0</apache.text.version>
+    <!--
+      The JUnit tags that are NOT run by the default build.
+      "integration": the stable-retro integration tests (they need the compiled Python core,
+                     so they run inside the container, in their own image).
+      "slow":        the heavy tests (the memory leak regression tests, that train an agent for
+                     thousands of frames and compare the whole series of snapshots).
+      The CI runs the light tests with "-Dtest.excludedGroups=integration,slow".
+    -->
+    <test.excludedGroups>integration</test.excludedGroups>
   </properties>
 
   <dependencyManagement>
@@ -137,7 +153,7 @@
     <dependency>
       <groupId>ai.djl.pytorch</groupId>
       <artifactId>pytorch-native-cu124</artifactId>
-      <classifier>win-x86_64</classifier>
+      <classifier>${djl.native.classifier}</classifier>
       <version>${djl.native.version}</version>
     </dependency>
     <dependency>
@@ -217,6 +233,18 @@
       <scope>test</scope>
     </dependency>
 
+    <!--
+      Surefire resolves the JUnit Platform launcher at runtime, outside the dependency
+      resolution: without it in the pom, an offline build (mvn -o) inside the Docker image
+      fails with "artifact org.junit.platform:junit-platform-launcher has not been downloaded
+      from it before". Declaring it makes the launcher part of the offline repository.
+    -->
+    <dependency>
+      <groupId>org.junit.platform</groupId>
+      <artifactId>junit-platform-launcher</artifactId>
+      <scope>test</scope>
+    </dependency>
+
     <dependency>
       <groupId>org.assertj</groupId>
       <artifactId>assertj-core</artifactId>
@@ -229,13 +257,25 @@
   <build>
     <pluginManagement><!-- lock down plugins versions to avoid using Maven defaults (can be moved to parent pom) -->
       <plugins>
-        <!-- Used to run integration tests -->
+        <!-- Used to run unit tests and, with the run-integration profile, the integration tests -->
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
-          <version>3.2.5</version>
+          <version>3.3.0</version>
           <configuration>
-            <excludedGroups>integration</excludedGroups>
+            <!-- The integration tests (tagged "integration") only run when they are asked for.
+                 The property makes the list configurable: the CI adds the "slow" tag to the
+                 list, so the heavy tests are left out of the CI build. -->
+            <excludedGroups>${test.excludedGroups}</excludedGroups>
+            <argLine>-XX:+EnableDynamicAgentLoading --enable-native-access=ALL-UNNAMED</argLine>
+            <!-- The default includes, plus the *IT classes (StableRetroEnvIT) -->
+            <includes>
+              <include>**/Test*.java</include>
+              <include>**/*Test.java</include>
+              <include>**/*Tests.java</include>
+              <include>**/*TestCase.java</include>
+              <include>**/*IT.java</include>
+            </includes>
           </configuration>
         </plugin>
 
@@ -265,15 +305,21 @@
           </configuration>
         </plugin>
         <plugin>
-          <artifactId>maven-surefire-plugin</artifactId>
-          <version>3.3.0</version>
-          <configuration>
-            <argLine>-XX:+EnableDynamicAgentLoading --enable-native-access=ALL-UNNAMED</argLine>
-          </configuration>
-        </plugin>
-        <plugin>
           <artifactId>maven-jar-plugin</artifactId>
           <version>3.4.2</version>
+        </plugin>
+        <!--
+          Runs the agents from the command line:
+            mvn compile exec:java -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentDQNMain
+          The version is pinned so the plugin is part of the offline repository of the Docker
+          image (otherwise `mvn -o exec:java` fails inside the container). 3.5.0 is the last
+          version that supports Maven 3.6.3, which is the Maven of the Ubuntu image; the
+          versions from 3.8.0 on require Maven 3.9.0.
+        -->
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>exec-maven-plugin</artifactId>
+          <version>3.5.0</version>
         </plugin>
         <plugin>
           <artifactId>maven-install-plugin</artifactId>
@@ -302,6 +348,17 @@
           <source>25</source>
           <target>25</target>
         </configuration>
+      </plugin>
+      <!--
+        Runs the agents from the command line:
+          mvn compile exec:java -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentDQNMain
+        It is declared here (and not only in pluginManagement) so that
+        `dependency:go-offline` resolves it: the plugin then belongs to the offline
+        repository of the Docker image and `mvn -o exec:java` works inside the container.
+      -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
       </plugin>
     </plugins>
     <extensions>
@@ -336,6 +393,19 @@
           </plugin>
         </plugins>
       </build>
+    </profile>
+
+    <!-- The Docker image is built on Linux: the PyTorch native must be the Linux one. -->
+    <profile>
+      <id>djl-native-linux</id>
+      <activation>
+        <os>
+          <name>Linux</name>
+        </os>
+      </activation>
+      <properties>
+        <djl.native.classifier>linux-x86_64</djl.native.classifier>
+      </properties>
     </profile>
   </profiles>
 

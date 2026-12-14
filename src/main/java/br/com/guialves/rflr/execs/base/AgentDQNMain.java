@@ -26,7 +26,7 @@ import static br.com.guialves.rflr.utils.PropUtils.getIntProp;
  */
 public class AgentDQNMain {
 
-    static void main() {
+    public static void main() {
         run();
     }
 
@@ -39,7 +39,7 @@ public class AgentDQNMain {
      * {@code <prefix>} from the algorithm output directory
      * ({@code ./output_models/dqn/}), and only runs evaluation.
      */
-    static void main(String[] args) {
+    public static void main(String[] args) {
         var opts = parseArgs(args, AgentDQNMain.class.getSimpleName());
         run(opts);
     }

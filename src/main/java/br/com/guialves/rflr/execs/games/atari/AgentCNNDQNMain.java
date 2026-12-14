@@ -48,7 +48,7 @@ import static br.com.guialves.rflr.utils.PropUtils.getIntProp;
  *   <tr><td>Minibatch size</td><td>32</td>
  *       <td>Rainbow Table 4</td></tr>
  *   <tr><td>Replay buffer</td><td>100,000 transitions (paper: 1,000,000)</td>
- *       <td>Rainbow Table 4 - reduced to fit the GPU memory</td></tr>
+ *       <td>Rainbow Table 4 - reduced</td></tr>
  *   <tr><td>Exploration</td><td>epsilon 1.0 -&gt; 0.01 over the first 10% of the steps</td>
  *       <td>CleanRL dqn_atari.py (exploration_fraction = 0.10)</td></tr>
  *   <tr><td>Target network</td><td>copied every 1,000 agent steps</td>
@@ -82,8 +82,7 @@ import static br.com.guialves.rflr.utils.PropUtils.getIntProp;
  *   <li>The action is repeated 64 times per decision instead of 4, so the agent
  *   decides 16x less often than in the paper and performs 16x fewer gradient updates
  *   per emulator frame (the paper updates every 4 frames, this code updates every 64).</li>
- *   <li>The replay buffer lives in the GPU (the parent manager follows the training
- *   device), so 1M transitions would need ~56 GB of VRAM. The default is 100,000
+ *   <li>The replay buffer lives in the CPU now, so 1M transitions can now be put on ~56 GB of VRAM. The default is 100,000
  *   (~5.6 GB).</li>
  *   <li>There is no no-op start, no terminal on life loss and no reward clipping.
  *   For Pong the reward clipping is a no-op (the reward is already -1/0/+1) and the
@@ -138,25 +137,19 @@ public class AgentCNNDQNMain {
     private static final float MIN_EPSILON = 0.01f;
     private static final float EXPLORATION_FRACTION = 0.10f;
     private static final int TARGET_NETWORK_FREQUENCY_STEPS = 1_000;
-
     /**
      * Training budget in <b>emulator frames</b>: 200M is the budget of the original
      * Nature DQN and of Rainbow. CleanRL uses 40M frames (10M steps) as a cheaper
      * alternative.
      */
     private static final int TRAINING_FRAMES = 200_000_000;
-
-    /**
-     * Replay buffer capacity. The paper uses 1M transitions, but the buffer is kept in
-     * the GPU memory (~56 KB per transition), which does not fit in a 24 GB GPU.
-     */
     private static final int BUFFER_CAPACITY = 100_000;
 
     public static void main() {
         run();
     }
 
-    static void main(String[] args) {
+    public static void main(String[] args) {
         var opts = parseArgs(args, AgentCNNDQNMain.class.getSimpleName());
         run(opts);
     }

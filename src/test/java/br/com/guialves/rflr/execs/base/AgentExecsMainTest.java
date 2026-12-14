@@ -99,7 +99,7 @@ class AgentExecsMainTest {
 
     @Test
     void shouldRunAgentCNNDQNMain() {
-        assertDoesNotThrow(AgentCNNDQNMain::main);
+        assertDoesNotThrow((Executable) AgentCNNDQNMain::main);
     }
 
     /**

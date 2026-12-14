@@ -245,5 +245,6 @@ __marimo__/
 !python/Lib
 testoutput/
 output_models/
+output_evaluations/
 uv.lock
 pyproject.toml

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.managedArrayCount;
 import static br.com.guialves.rflr.djlutils.DJLUtils.gpuCount;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -157,6 +158,10 @@ class ReplayBufferGpuDeviceTest {
                 assertEquals(Device.cpu(), samples.rewards().getDevice());
                 assertEquals(Device.cpu(), samples.nextStates().getDevice());
                 assertEquals(Device.cpu(), samples.dones().getDevice());
+                assertDoesNotThrow(() -> samples.states().toFloatArray(),
+                        "the states must not be released: the forward pass reads them");
+                assertDoesNotThrow(() -> samples.nextStates().toFloatArray(),
+                        "the next states must not be released: the forward pass reads them");
             }
             buffer.close();
         }

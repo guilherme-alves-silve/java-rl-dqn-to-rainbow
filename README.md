@@ -1,9 +1,32 @@
-# Implementation of Rainbow-DQN (and it's derivatives) in Java 
+# Implementation of Rainbow-DQN (and it's derivatives) in Java
+
+**Reinforcement learning in Java, from the environment to the gradient update.** DQN and its
+six successors — up to the full **Rainbow** — are trained from Java against
+[Gymnasium](https://gymnasium.farama.org/) environments: the tensors are handled by
+[DJL](https://djl.ai/), the Python side is reached through
+[JavaCPP](https://github.com/bytedeco/javacpp-presets) and an embedded CPython, and
+[CARLA](https://carla.org/) is supported as a driving environment.
+
+- **16 agents** — DQN → Double → PER → Dueling → n-Step → Noisy Nets → C51 → Rainbow,
+  on LunarLander, Pong, Galaxian and CARLA.
+- **One command** — a Docker image with the JDK, the Python environment, the Maven
+  repository and the CUDA runtime baked in: `docker compose run --rm train-cpu`.
+- **CPU or GPU** — the same code trains on both, and the CPU path is covered by the
+  test suite.
+- **842 tests** — including a memory-leak test that samples the DJL managers during the
+  training, and a container test that drives a real Stable Retro environment inside Linux.
+
+> **Neural Palace** is the project behind the diagrams and the articles of this
+> repository: [neuralpalace.substack.com](https://neuralpalace.substack.com) —
+> *Video Games and Reinforcement Learning*, *How to Never Forget Deep Q-Networks* and
+> *Building the Core for the Autonomous Car*.
+
+![Neural Palace — reinforcement learning in Java, from Gymnasium to CARLA](docs/explanations/general/header_neural_palace.jpg)
 
 ## My articles
-- [Connecting Java Reinforcement Learning to Python Gymnasium](https://javapro.io/2026/07/29/connecting-java-reinforcement-learning-to-python-gymnasium/)
+- [Connecting Java Reinforcement Learning to Python Gymnasium (JavaPRO)](https://javapro.io/2026/07/29/connecting-java-reinforcement-learning-to-python-gymnasium/)
   - [Substack](https://guilhermealvessilveira.substack.com/p/connecting-java-reinforcement-learning)
-- [Building the Core for the Autonomous Car](https://javapro.io/2026/09/08/building-the-core-for-the-autonomous-car/)
+- [Building the Core for the Autonomous Car (JavaPRO)](https://javapro.io/2026/09/08/building-the-core-for-the-autonomous-car/)
   - [Substack](https://neuralpalace.substack.com/p/building-the-core-for-the-autonomous)
 - [How to Never Forget Deep Q-Networks: Memory Palaces Meet Reinforcement Learning](https://neuralpalace.substack.com/p/how-to-never-forget-deep-q-networks)
 
@@ -50,6 +73,7 @@ Agent DQN execution:
 ### Related courses and projects:
 - [Rainbow is all you need](https://github.com/Curt-Park/rainbow-is-all-you-need)
 - [Advanced Reinforcement Learning in Python: cutting-edge DQNs](https://www.udemy.com/course/advanced-deep-qnetworks)
+- [CARLA JavaCPP integration](https://github.com/guilherme-alves-silve/carla-simulator-javacpp) — the JavaCPP bindings of CARLA used by the Part 3, published on the Maven Central
 
 ### Related Papers (same as "Rainbow is all you need" project)
 
@@ -70,6 +94,348 @@ Agent DQN execution:
 - [JavaCPP](https://github.com/bytedeco/javacpp-presets) — Java↔Python communication via CPython API
 - [DJL (Deep Java Library)](https://djl.ai/) — tensor management and deep learning utilities
 - [uv](https://github.com/astral-sh/uv) — Python version and virtual environment management
+
+## Running with Docker
+
+Training, evaluation, the unit tests and the Stable Retro integration tests all run inside
+a **single image**, so the only requirement is a Docker daemon (Docker Desktop or Docker
+Engine). The image carries the environment (JDK, Python, the Python packages with the
+compiled Stable Retro core and the Maven dependencies); the code is **not** baked in.
+
+```bash
+# build the image (once)
+docker build -f docker/Dockerfile -t java-rl-dqn-to-rainbow:latest .
+
+# the unit tests
+docker compose -f docker/docker-compose.yml run --rm test
+
+# the stable-retro integration tests
+docker compose -f docker/docker-compose.yml run --rm test-retro
+
+# training on the GPU (needs the NVIDIA Container Toolkit)
+docker compose -f docker/docker-compose.yml --profile gpu run --rm train-gpu
+
+# training on the CPU
+docker compose -f docker/docker-compose.yml run --rm train-cpu
+```
+
+> The paths inside `docker/docker-compose.yml` are relative to `docker/`, which is why the
+> project root is mounted as `..:/build`.
+
+### The Stable Retro integration test
+
+`StableRetroContainerTest` runs the integration tests **inside a Linux container**, because
+the `stable_retro` Python package has a compiled C++ core that only ships manylinux wheels.
+
+```bash
+mvn test -Dtest=StableRetroContainerTest
+```
+
+What it does:
+
+1. builds the image when it is missing locally (the `docker` CLI is used for that);
+2. copies `pom.xml` and `src/` into the container — the sources are **copied**, not
+   bind-mounted, so the test does not depend on the Docker Desktop file sharing and the
+   host never sees the Linux build output;
+3. runs `mvn -o test -Dtest=StableRetroEnvIT` inside the container (offline first, with
+   an online retry when the image is older than the `pom.xml`);
+4. copies the Surefire report back and asserts that the 2 integration tests ran and were
+   **not** skipped.
+
+The test is **skipped** when there is no Docker daemon, and it can be skipped explicitly
+with `-DskipContainerTests=true`.
+
+> The image is only built when it is **missing**. After changing `docker/Dockerfile` (or the
+> dependencies of the `pom.xml`), rebuild it by hand:
+>
+> ```bash
+> docker build -f docker/Dockerfile -t java-rl-dqn-to-rainbow:latest .
+> ```
+
+The game used by the integration tests is `Airstriker-Genesis-v0`: it is the only Stable
+Retro game whose ROM is redistributed inside the `stable_retro` wheel itself (as
+`data/stable/Airstriker-Genesis-v0/rom.md`). Every other game needs a ROM file that you
+own, which would make the test impossible to run on a fresh machine.
+
+## Training and running the agents
+
+Every agent is a `main` class that **trains**, **saves** the model and then **runs** one
+evaluation episode. The `exec` goal launches them:
+
+```bash
+mvn compile exec:java -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentDQNMain
+```
+
+> **Prerequisite**: the embedded CPython needs the `site-packages` of the virtualenv
+> that carries `gymnasium` (see [Python Environment Setup](#python-environment-setup)):
+>
+> ```powershell
+> $env:JAVA_RL_SITE_PACKAGES = "C:\path\to\java-rl-dqn-to-rainbow\gymnasium\venv\Lib\site-packages"
+> ```
+>
+> ```bash
+> export JAVA_RL_SITE_PACKAGES=/path/to/java-rl-dqn-to-rainbow/gymnasium/venv/lib/python3.12/site-packages
+> ```
+
+> The `exec` goal runs in the **same JVM as Maven**, so the `-D` parameters below are read
+> by the agent as plain system properties.
+
+> **PowerShell**: quote every `-D` argument whose name contains a dot. PowerShell splits
+> `-Dexec.mainClass=Foo` into `-Dexec` and `.mainClass=Foo` before Maven ever sees it:
+>
+> ```powershell
+> mvn compile exec:java "-Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentDQNMain" "-Dagent.framesLimit=50000"
+> ```
+>
+> In `bash` (and in `cmd`) the quotes are optional.
+
+### The agents
+
+| Main class | Environment | Algorithm (folder under `output_models/`) |
+|---|---|---|
+| `br.com.guialves.rflr.execs.base.AgentDQNMain` | `LunarLander-v3` | `dqn` |
+| `br.com.guialves.rflr.execs.base.AgentDDQNMain` | `LunarLander-v3` | `ddqn` |
+| `br.com.guialves.rflr.execs.base.AgentDQNPERMain` | `LunarLander-v3` | `dqnper` |
+| `br.com.guialves.rflr.execs.base.AgentDuelingDQNMain` | `LunarLander-v3` | `dueling_dqn` |
+| `br.com.guialves.rflr.execs.base.AgentNStepDQNMain` | `LunarLander-v3` | `nstep_dqn` |
+| `br.com.guialves.rflr.execs.base.AgentNoisyNetDQNMain` | `LunarLander-v3` | `noisy_nets_dqn` |
+| `br.com.guialves.rflr.execs.base.AgentNoisyDuelingNetDDQNMain` | `LunarLander-v3` | `noisy_dueling_nets_ddqn` |
+| `br.com.guialves.rflr.execs.base.AgentC51DQNMain` | `LunarLander-v3` | `c51_dqn` |
+| `br.com.guialves.rflr.execs.base.AgentC51NoisyNetDQNMain` | `LunarLander-v3` | `c51_noisy_net_dqn` |
+| `br.com.guialves.rflr.execs.base.AgentC51NoisyNetDQNPERMain` | `LunarLander-v3` | `c51_noisy_net_dqnper` |
+| `br.com.guialves.rflr.execs.base.AgentC51RReLUDQNMain` | `LunarLander-v3` | `c51_rrelu_dqn` |
+| `br.com.guialves.rflr.execs.base.AgentRainbowDQNMain` | `LunarLander-v3` | `rainbow_dqn` |
+| `br.com.guialves.rflr.execs.games.atari.AgentCNNDQNMain` | `PongNoFrameskip-v4` | `pong_cnn_dqn` |
+| `br.com.guialves.rflr.execs.games.atari.AgentCNNRainbowDQNMain` | `ALE/Galaxian-v5` | `galaxian_rainbow_cnn_dqn` |
+| `br.com.guialves.rflr.execs.carla.CarlaRainbowDQNMain` | `CarlaEnv` | `carla_rainbow_dqn` |
+| `br.com.guialves.rflr.execs.carla.CarlaFinerRainbowDQNMain` | `CarlaEnv` | `carla_rainbow_dqn_finer` |
+
+### How an agent works
+
+The DQN agent (Atari Pong, CNN) end to end: the environment, the preprocessing wrappers,
+the replay buffer, the mini-batch, the online and the target networks, and the learning
+step.
+
+![DQN agent (CNN) for Atari Pong](docs/explanations/general/dqn_agent_architecture.jpg)
+
+The same for the headline agent of the project — the full Rainbow, with 64 environments,
+n-step, PER, C51, dueling and noisy nets:
+
+![Rainbow DQN agent (CNN) for Atari Galaxian](docs/explanations/general/rainbow_agent_architecture.jpg)
+
+And the network of the CNN agents, with the shape of every tensor:
+
+![The CNN of the agents: convolution stack, flatten and linear layers](docs/explanations/general/explanation_cnn_neuralnets_java.jpg)
+
+A full Rainbow run on Galaxian (the headline agent of the project):
+
+```bash
+mvn compile exec:java \
+  -Dexec.mainClass=br.com.guialves.rflr.execs.games.atari.AgentCNNRainbowDQNMain \
+  -Dagent.framesLimit=20000000 \
+  -Dagent.bufferCapacity=500000 \
+  -Dagent.numberOfEnvs=16 \
+  -Dagent.saveModel=true \
+  -Dagent.records=true
+```
+
+### Parameters (`-Dname=value`)
+
+| Parameter | Type | Default | What it does |
+|---|---|---|---|
+| `agent.framesLimit` | int | `300000` (LunarLander), `50000000` (Pong CNN DQN), `200000000` (Galaxian Rainbow), `2000000` (CARLA) | training budget, in **emulator frames** |
+| `agent.bufferCapacity` | int | `30000` (LunarLander), `100000` (Pong CNN DQN), `1000000` (Galaxian Rainbow), `50000` (CARLA) | number of transitions kept in the replay buffer |
+| `agent.batchSize` | int | `64` (CARLA) | size of the mini-batch of the gradient step |
+| `agent.numberOfEnvs` | int | `64` (Galaxian Rainbow) | number of environments stepped in lockstep (vectorized flow) |
+| `agent.maxTries` | int | `1` | number of evaluation episodes played after the training |
+| `agent.saveModel` | boolean | `true` | saves the model after the training |
+| `agent.renderRun` | boolean | `true` (`false` for CARLA) | renders the evaluation episode on screen |
+| `agent.records` | boolean | `true` | records the video and the statistics of the episodes |
+| `agent.debugMemoryLeak` | boolean | `true` (`false` for Atari and CARLA) | runs the native memory leak checker |
+| `agent.saveConfig` | boolean | `true` | writes `docs/training_results/<algorithm>/<runner>.txt` |
+| `agent.showAllMetrics` | boolean | `true` | writes the graphs of the metrics (HTML in `testoutput/`) and opens them in a browser |
+| `agent.duelingType` | `MEAN` \| `MAX` | `MEAN` | how the dueling network aggregates the two streams |
+
+> The Atari agents count **emulator frames**, not agent steps: `framesLimit` is divided by
+> `FRAMES_SKIP` (4) to get the number of steps (`AgentCNNRainbowDQNMain.java:96`). The
+> LunarLander and CARLA agents take one step per frame.
+
+Real examples:
+
+```bash
+# a quick smoke run: 50k frames instead of 300k, 5 evaluation episodes, no video
+mvn compile exec:java -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentRainbowDQNMain \
+  -Dagent.framesLimit=50000 \
+  -Dagent.maxTries=5 \
+  -Dagent.records=false \
+  -Dagent.renderRun=false
+
+# a long run on the GPU with a bigger replay buffer, and no model saved at the end
+mvn compile exec:java -Dexec.mainClass=br.com.guialves.rflr.execs.games.atari.AgentCNNRainbowDQNMain \
+  -Dagent.framesLimit=200000000 \
+  -Dagent.bufferCapacity=2000000 \
+  -Dagent.numberOfEnvs=64 \
+  -Dagent.saveModel=false
+
+# the dueling network with the MAX aggregation instead of MEAN
+mvn compile exec:java -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentDuelingDQNMain \
+  -Dagent.duelingType=MAX
+```
+
+### The command line of the agents
+
+The options of the agents are passed with `-Dexec.args` (the `exec` goal splits the value
+in arguments, like a shell would):
+
+```bash
+mvn compile exec:java \
+  -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentDQNMain \
+  -Dexec.args="--help"
+```
+
+```
+Usage: AgentDQNMain [options]
+
+Options:
+  --load-model <prefix>, -l <prefix>   Load a trained model whose file name
+                                        starts with <prefix> from
+                                        ./output_models/<algorithm>/ and only
+                                        run evaluation (no training, no saving).
+  --help, -h                           Show this help message.
+```
+
+Without options the agent trains a new model, saves it and runs one evaluation episode.
+
+### Running a model that was already trained
+
+Every training saves the model in `./output_models/<algorithm>/` with the name
+`<environment>_<timestamp>_<algorithm>-0000.params`:
+
+```
+output_models/
+└── rainbow_dqn/
+    └── LunarLander-v3_1787202869783_rainbow_dqn-0000.params
+```
+
+Add `--load-model <prefix>` (or `-l`) and the agent **skips the training**, loads the
+model and only plays the evaluation episodes:
+
+```bash
+mvn compile exec:java \
+  -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentRainbowDQNMain \
+  -Dexec.args="--load-model LunarLander-v3_1787202869783_rainbow_dqn"
+```
+
+Without the epoch, DJL loads the highest one found in the folder. To pin a specific
+epoch, add it to the name: `--load-model LunarLander-v3_1787202869783_rainbow_dqn-0000`.
+
+The evaluation plays **one** episode by default; `-Dagent.maxTries` changes that:
+
+```bash
+mvn compile exec:java \
+  -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentRainbowDQNMain \
+  -Dexec.args="--load-model LunarLander-v3_1787202869783_rainbow_dqn" \
+  -Dagent.maxTries=10 \
+  -Dagent.renderRun=false
+```
+
+> **Do not** pass the `-0000.params` suffix: the argument is the *name* of the model,
+> not the file. The CLI rejects it with *"Pass only the name of the model, remove the
+> `-NUMBERS.params`"*.
+
+### Loading a model from an absolute path
+
+The prefix also accepts an absolute path, so a model can be loaded from any folder of
+the disk (the folder of the run is then irrelevant):
+
+```bash
+# Linux / macOS
+mvn compile exec:java \
+  -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentRainbowDQNMain \
+  -Dexec.args="--load-model /home/user/models/rainbow/LunarLander-v3_1787202869783_rainbow_dqn"
+```
+
+> **Quote the path when it contains spaces.** The value of `-Dexec.args` is split into
+> several arguments, so `\path\to\models\...` would arrive at the agent
+> as two arguments and be rejected with *"Unknown argument: Alves\models\..."*. Put the
+> path between single quotes, **inside** the value of `-Dexec.args`:
+>
+> ```powershell
+> mvn compile exec:java `
+>   "-Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentRainbowDQNMain" `
+>   "-Dexec.args=--load-model 'C:\path\to\models\LunarLander-v3_1787202869783_rainbow_dqn'"
+> ```
+>
+> In `bash`, the same command works with the double quotes of the `-Dexec.args` value
+> alone, as long as the path itself has no space.
+
+The three accepted shapes are:
+
+| What is passed | Folder used | Epoch loaded |
+|---|---|---|
+| `LunarLander-v3_1787202869783_rainbow_dqn` | `./output_models/<algorithm>/` | the highest one |
+| `LunarLander-v3_1787202869783_rainbow_dqn-0000` | `./output_models/<algorithm>/` | `0000` |
+| `/abs/path/LunarLander-v3_1787202869783_rainbow_dqn` | `/abs/path` | the highest one |
+
+The same from the IDE (IntelliJ), with the model loaded from an absolute path and the
+parameters of the agent in the VM options:
+
+![IntelliJ run configuration: --load-model with an absolute path](docs/explanations/general/example_idea_part_2.jpg)
+
+### Training inside Docker
+
+The compose file wraps the same commands. The agent is selected with the `MAIN_CLASS`
+environment variable, the parameters of the agent with `JAVA_OPTS`, and the options of the
+JVM (the heap, the collector) with `MAVEN_OPTS`:
+
+```yaml
+    environment:
+      MAIN_CLASS: br.com.guialves.rflr.execs.games.atari.AgentCNNRainbowDQNMain
+      MAVEN_OPTS: -Xmx24g -XX:+UseParallelGC
+      JAVA_OPTS: >-
+        -Dagent.framesLimit=2000000
+        -Dagent.bufferCapacity=500000
+        -Dagent.numberOfEnvs=4
+        -Dagent.maxTries=1
+        -Dagent.saveModel=true
+        -Dagent.records=true
+```
+
+> `-Xmx...` goes to **`MAVEN_OPTS`**, not to `JAVA_OPTS`: Maven does not accept `-Xmx` on
+> its command line (it reads it as `-X`, the debug flag, followed by a bogus lifecycle
+> phase) and it drops every `-D` that comes after it.
+
+```bash
+# 2M frames on the GPU
+docker compose -f docker/docker-compose.yml --profile gpu run --rm train-gpu
+
+# the same, on the CPU, with a smaller budget
+docker compose -f docker/docker-compose.yml run --rm train-cpu
+```
+
+To change the parameters, edit the environment of the service in
+`docker/docker-compose.yml`, or override it on the command line:
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm \
+  -e JAVA_OPTS="-Dagent.framesLimit=500000 -Dagent.maxTries=3" \
+  -e MAVEN_OPTS="-Xmx8g" \
+  train-cpu
+```
+
+> **The training runs on the CPU and on the GPU.** Two details of a headless machine (a
+> container, a CI runner) are handled by the project:
+>
+> - the render window is only created when the episode is rendered, so
+>   `-Dagent.renderRun=false` works without a display;
+> - the graphs of the metrics are written as HTML and the browser is optional: when there
+>   is none, the training only prints a warning.
+>
+> The `train-gpu` service asks for the GPU with `gpus: all`. The container needs the
+> NVIDIA device nodes (`/dev/nvidia*`): with Docker Desktop on WSL2 only `/dev/dxg` is
+> exposed, DJL then reports `GPU count: 0` and the training runs on the CPU (it works,
+> but it is much slower). On a Linux host with the NVIDIA Container Toolkit the devices
+> are exposed and the training runs on the GPU.
 
 ## Integration Design
 
@@ -151,6 +517,8 @@ environment. The batch is assembled by sampling every environment and concatenat
 results in environment order. **The batch size must be divisible by the number of
 environments.**
 
+![NEnvReplayBuffer: one buffer per environment](docs/explanations/general/nenv_replay_buffer.jpg)
+
 **Auto-reset** — the vectorized environments use the gymnasium default
 (`autoreset_mode = NEXT_STEP`): the observation returned by a step that terminates an
 environment is its **final** observation, and the **next** step returns the observation of
@@ -158,6 +526,56 @@ the freshly reset environment. Therefore the vectorized loop has no special case
 it stores the transition with the observation that the step returned, and the next step
 starts from that same observation. The `terminated`/`truncated` flags always belong to the
 transition that ends at the step they were returned with.
+
+![episodesStart: skipping the autoreset step](docs/explanations/general/episodes_start_flags.jpg)
+
+The vectorized flow in action — 64 environments of Atari Galaxian rendered side by side
+by the agent that is training them:
+
+![64 environments of Atari Galaxian training in parallel](docs/explanations/general/parallel-run-galaxian-java-rl.jpg)
+
+## Testing
+
+The suite does not only test the units: `MemoryLeakTest` **trains an agent** and samples
+the DJL managers during the training, looking for the resources that grow.
+
+![MemoryLeakTest: trend and spread measure different things](docs/explanations/general/memory_leak_test.jpg)
+
+- **trend** — the median of the last third of the samples minus the median of the first
+  third: it catches the leak that keeps growing during the whole training.
+- **spread** — the interquartile range of the samples: it catches the leak that grows
+  inside each episode and is released with it (the "saw tooth" pattern).
+
+Both must stay under **16** (`MAX_GROWTH`). The test also checks the bound of the replay
+buffer, the structure of the networks and the number of managers.
+
+```bash
+mvn test
+```
+
+or, inside the image that carries the Python environment:
+
+```bash
+docker compose -f docker/docker-compose.yml run --rm test
+```
+
+The Stable Retro integration tests are the only ones that need the Linux container (see
+[the section above](#the-stable-retro-integration-test)).
+
+### The light tests and the heavy tests
+
+The memory leak tests train an agent for thousands of frames and compare the whole series of
+snapshots: they are by far the slowest tests of the suite, so they carry the JUnit tag
+`slow`. The CI runs the light tests only, and the tag is what tells it which ones to leave
+out:
+
+```bash
+mvn test -Dtest.excludedGroups=integration,slow   # the light tests (what the CI runs)
+mvn test -Dtest.excludedGroups=integration        # everything but the integration tests
+```
+
+The `integration` tag is the default of the `test.excludedGroups` property of the `pom.xml`,
+so a plain `mvn test` already skips the Stable Retro integration tests.
 
 ## Optimization
 
@@ -196,6 +614,67 @@ Resources for Part 3 of the series:
 3. [CARLA Simulator - Python API (Advanced)](https://blog.wuhanstudio.uk/blog/carla-tutorial-advanced/)
 4. [The CARLA Coordinate System](https://blog.wuhanstudio.uk/blog/carla-coordinate/)
 
+### The observation pipeline
+
+The camera, the lidar raster and the sensors are packed **once** into a flat vector per
+sample (53252 values), and each block is sliced back inside the network — the replay
+buffer, the PER, the n-step, the C51, the dueling and the noisy nets keep handling a
+single `NDArray` per observation.
+
+![CARLA observation: pack once, slice inside the network](docs/explanations/carla/carla_pack_flow.jpg)
+
+### The lidar rasterizer
+
+The point cloud is unpacked into direct buffers (without a copy), the magnitude is
+computed by one native SIMD call, the closest point of each cell is kept, and the depth
+raster becomes a `(1, cells, cells)` array:
+
+![The lidar rasterizer: from the point cloud to the depth raster](docs/explanations/carla/lidar_rasterizer.jpg)
+
+### The coordinate system
+
+CARLA is **left-handed**: the yaw is a rotation around `z`, and the top view has the `y`
+axis pointing down, so the heading vector is `(cos(yaw), sin(yaw))`:
+
+![CARLA is left-handed: the yaw and the top view](docs/explanations/carla/yaw_carla.jpg)
+
+### The CARLA bindings on Maven Central
+
+The JavaCPP bindings of CARLA live in their own repository,
+[`guilherme-alves-silve/carla-simulator-javacpp`](https://github.com/guilherme-alves-silve/carla-simulator-javacpp),
+and are published to the Maven Central, so this project consumes them like any other
+artifact:
+
+```xml
+<dependency>
+    <groupId>io.github.guilherme-alves-silve</groupId>
+    <artifactId>carla-simulator-javacpp</artifactId>
+    <version>0.3.0</version>
+    <classifier>${os.detected.classifier}</classifier>
+</dependency>
+```
+
+The release cycle on the Central Portal: the deployment is **validated** by the
+validators...
+
+![The deployment validated](docs/explanations/mvn_repository/step-1.jpg)
+
+...then it starts to be **published**...
+
+![The deployment publishing](docs/explanations/mvn_repository/step-2.jpg)
+
+...and ends up **published**, with the coordinates of the artifact:
+
+![The deployment published](docs/explanations/mvn_repository/step-3.jpg)
+
+Before the release, the repository carried two versions...
+
+![The artifact before the release](docs/explanations/mvn_repository/step-4.jpg)
+
+...and now it carries three:
+
+![The artifact with the new version](docs/explanations/mvn_repository/step-5.jpg)
+
 ## Extras
 
 Project generated with Maven archetype:
@@ -218,10 +697,37 @@ README.md         # uv install instructions + required env vars
 requirements.txt  # pinned Python dependencies
 ```
 
-Key environment variable required by Java:
+Key environment variable required by Java (it points the embedded CPython to the
+`site-packages` of the virtualenv that carries `gymnasium`, `numpy`, `pygame`, …):
 
 ```bash
-export JAVA_RL_SITE_PACKAGES=/path/to/java-rl-dqn-to-rainbow/gymnasium/.venv/include/site/python3.12
+# Linux / macOS
+export JAVA_RL_SITE_PACKAGES=/path/to/java-rl-dqn-to-rainbow/gymnasium/venv/lib/python3.12/site-packages
+```
+
+```powershell
+# Windows
+$env:JAVA_RL_SITE_PACKAGES = "C:\path\to\java-rl-dqn-to-rainbow\gymnasium\venv\Lib\site-packages"
+```
+
+Outside Docker the Stable Retro integration tests only work on **Linux/macOS**: the
+`stable_retro` wheels are manylinux/macOS only (there is no Windows wheel), and the
+embedded CPython is 3.12, so the virtualenv must carry a `stable_retro` built for
+Python 3.12. The `stable-retro/.venv` folder of this repository is **not** it: it is a
+Python 3.14 shell with only `pip` in it.
+
+```bash
+python3.12 -m venv /path/to/venv
+/path/to/venv/bin/pip install stable-retro gymnasium
+export JAVA_RL_SITE_PACKAGES=/path/to/venv/lib/python3.12/site-packages
+mvn test -Prun-integration -Dtest=StableRetroEnvIT
+```
+
+On Windows the test is **skipped** (the import of `stable_retro` fails in the embedded
+CPython): run it through the container instead, which is the recommended path:
+
+```bash
+mvn test -Dtest=StableRetroContainerTest
 ```
 
 `requirements.txt`:
@@ -239,12 +745,12 @@ gymnasium[classic-control,box2d]==1.2.2
 
 ### Process
 
-1. **Human defines the contract** — The author writes a reference implementation and defines the public interface (methods, signatures, and behavior).
-  - The human writes the code too by hand.
-2. **AI generates alternatives** — AI tools (closed-source and open-source) produce alternative implementations (e.g., converting pointer-based structures to flat arrays) that **must respect the existing interface and signatures**.
-3. **Human validates** — The author reviews, tests, and decides whether to accept, modify, or reject each AI-generated variant.
-4. **AI generates scripts** - Scripts not used in the main flow, such as `per_evolution_distribution_time.py`, are almost entirely generated by AI, but are also reviewed by the author.
-5. **AI generates documentation** - Documentation is almost entirely generated by AI, but is also reviewed by the author.
+1. **The human writes the code by hand** — The core idea of the project, in this project, the reinforcement learning algorithms and architecture, usually.
+2. **Human defines the contract** — The author writes a reference implementation and defines the public interface (methods, signatures, and behavior). 
+3. **AI generates alternatives** — AI tools (closed-source and open-source) produce alternative implementations (e.g., converting pointer-based structures to flat arrays) that **must respect the existing interface and signatures**.
+4. **Human validates** — The author reviews, tests, and decides whether to accept, modify, or reject each AI-generated variant.
+5. **AI generates scripts** - Scripts not used in the main flow, such as `per_evolution_distribution_time.py`, are almost entirely generated by AI, but are also reviewed by the author.
+6. **AI generates documentation** - Documentation is almost entirely generated by AI, but is also reviewed by the author.
 
 ### Example
 

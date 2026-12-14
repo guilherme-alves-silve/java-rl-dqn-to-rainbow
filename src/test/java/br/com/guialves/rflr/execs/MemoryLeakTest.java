@@ -11,6 +11,7 @@ import br.com.guialves.rflr.execs.games.atari.AgentCNNRainbowDQNMain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -61,8 +62,15 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * <p>The first snapshots are taken while the environment is still warming up (the vectorized
  * environment creates the initial observation of the 64 environments after the first step). That
  * one time allocation is not part of the comparison: see {@link #WARM_UP_FRACTION}.</p>
+ *
+ * <h2>Why these tests are tagged as slow</h2>
+ * <p>Each test trains an agent for {@link #FRAMES_LIMIT} frames and compares the whole series of
+ * snapshots: they are by far the slowest tests of the suite. They carry the JUnit tag
+ * {@code slow}, so the CI (which runs the light tests) leaves them out. Run them locally with
+ * {@code mvn test -Dtest.excludedGroups=integration}.</p>
  */
 @DisplayName("Memory leak regression tests")
+@Tag("slow")
 class MemoryLeakTest {
 
     private static final String FRAMES_LIMIT = "2500";
@@ -417,9 +425,10 @@ class MemoryLeakTest {
         //     range) sees the amplitude of the saw tooth and ignores the outliers;
         //   - TREND: the leak grows during the whole training. The difference between the
         //     medians of the first and of the last third of the series sees it.
-        var otherArrays = measured.stream().map(TreeStats::otherNDArrays).sorted().toList();
-        long spreadArrays = spread(otherArrays);
+        var otherArrays = measured.stream().map(TreeStats::otherNDArrays).toList();
+        long spreadArrays = spread(sorted(otherArrays));
         long trendArrays = trend(otherArrays);
+
         assertTrue(spreadArrays <= MAX_GROWTH && trendArrays <= MAX_GROWTH,
                 spec.agentName() + ": the NDArrays that do not belong to the replay buffer are not "
                         + "stable: the spread of the series is " + spreadArrays
@@ -428,9 +437,10 @@ class MemoryLeakTest {
                         + "something created during the training is not being closed. Snapshots: " + stats);
 
         // LEAK 2: the same for the managers: a leaked manager per step is a leak too.
-        var otherManagers = measured.stream().map(TreeStats::otherManagers).sorted().toList();
-        long spreadManagers = spread(otherManagers);
+        var otherManagers = measured.stream().map(TreeStats::otherManagers).toList();
+        long spreadManagers = spread(sorted(otherManagers));
         long trendManagers = trend(otherManagers);
+
         assertTrue(spreadManagers <= MAX_GROWTH && trendManagers <= MAX_GROWTH,
                 spec.agentName() + ": the managers that do not belong to the replay buffer are not "
                         + "stable: the spread of the series is " + spreadManagers
@@ -480,14 +490,18 @@ class MemoryLeakTest {
      * third of the series: a leak that grows during the whole training moves the medians, and
      * an outlier does not.</p>
      *
-     * @param sorted the series, sorted in ascending order
+     * @param series, sorted in ascending order
      * @return the growth of the series
      */
-    private static long trend(List<Long> sorted) {
-        int window = Math.max(1, (int) Math.ceil(sorted.size() * TREND_WINDOW));
-        long head = median(sorted.subList(0, window));
-        long tail = median(sorted.subList(sorted.size() - window, sorted.size()));
+    private static long trend(List<Long> series) {
+        int window = Math.max(1, (int) Math.ceil(series.size() * TREND_WINDOW));
+        long head = median(sorted(series.subList(0, window)));
+        long tail = median(sorted(series.subList(series.size() - window, series.size())));
         return tail - head;
+    }
+
+    private static List<Long> sorted(List<Long> series) {
+        return series.stream().sorted().toList();
     }
 
     /**

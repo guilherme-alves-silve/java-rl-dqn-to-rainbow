@@ -43,6 +43,18 @@ public interface IReplayBuffer extends AutoCloseable {
      *   <li>Without {@code expandDims(0)}: {@code [3, 3]} → {@code [N*3, 3]} ✗</li>
      * </ul>
      *
+     * <p><b>Why the concatenation is not closed with {@code @Cleanup}:</b> {@code
+     * toDevice(device, false)} is a <i>move</i>: when the device of the concatenation is
+     * already the device of the manager, DJL returns <b>the very same array</b> (there is
+     * nothing to move), and closing it would release the native resource of the batch that
+     * is being returned. The next forward pass would then fail with
+     * {@code Native resource has been released already}. It only happens when the batch
+     * and the manager share the same device, which is the case of the CPU (the buffer
+     * keeps the transitions on the CPU and the manager of the sample is on the CPU too):
+     * on the GPU the devices differ, the move creates a new array, and the original one
+     * can be released.</p>
+     *
+     * @param sub    the manager of the sample
      * @param batch  the array of experiences to batch
      * @param mapper maps each experience to its NDArray representation
      * @return concatenated NDArray along axis 0
@@ -56,8 +68,11 @@ public interface IReplayBuffer extends AutoCloseable {
             mapped.attach(sub);
             arrays.add(mapped.expandDims(AXIS_0));
         }
-        @Cleanup var concat = NDArrays.concat(arrays, AXIS_0);
+        var concat = NDArrays.concat(arrays, AXIS_0);
         var concatDevice = concat.toDevice(sub.getDevice(), false);
+        if (concatDevice != concat) {
+            concat.close();
+        }
         concatDevice.attach(sub);
         return concatDevice;
     }

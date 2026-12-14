@@ -1,6 +1,7 @@
 package br.com.guialves.rflr.utils.dataviz;
 
 import lombok.SneakyThrows;
+import lombok.extern.slf4j.Slf4j;
 import tech.tablesaw.api.DoubleColumn;
 import tech.tablesaw.api.Table;
 import tech.tablesaw.plotly.Plot;
@@ -10,6 +11,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.util.List;
 
+@Slf4j
 public class PlotTrackersTablesaw {
 
     private PlotTrackersTablesaw() {
@@ -36,12 +38,18 @@ public class PlotTrackersTablesaw {
         var template = "graphic_%s_%d.html";
         Files.createDirectories(parent.toPath());
         long timestamp = System.nanoTime();
-        Plot.show(LinePlot.create("Epsilon over Episodes", table, "Episode", "Epsilon"),
-                new File(parent, template.formatted("epsilon", timestamp)));
-        Plot.show(LinePlot.create("Rewards over Episodes", table, "Episode", "Reward"),
-                new File(parent, template.formatted("rewards", timestamp)));
-        Plot.show(LinePlot.create("Loss over Episodes", table, "Episode", "Loss"),
-                new File(parent, template.formatted("loss", timestamp)));
+        try {
+            Plot.show(LinePlot.create("Epsilon over Episodes", table, "Episode", "Epsilon"),
+                    new File(parent, template.formatted("epsilon", timestamp)));
+            Plot.show(LinePlot.create("Rewards over Episodes", table, "Episode", "Reward"),
+                    new File(parent, template.formatted("rewards", timestamp)));
+            Plot.show(LinePlot.create("Loss over Episodes", table, "Episode", "Loss"),
+                    new File(parent, template.formatted("loss", timestamp)));
+        } catch (UnsupportedOperationException ex) {
+            // Necessary for headless machine (a container, a CI runner)
+            log.error("The graphs were written to {} but no browser could be opened: {}",
+                    parent.getPath(), ex.getMessage());
+        }
     }
 
     private static double[] range(int start, int end) {

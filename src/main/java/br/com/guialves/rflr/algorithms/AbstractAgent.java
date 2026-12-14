@@ -256,7 +256,8 @@ public abstract class AbstractAgent implements IAgent {
         // (Envs, Channels, Height, Width)
         int numberOfEnvs = (int) states.getShape().get(0);
         long realFramesSkip = (long) framesSkip * numberOfEnvs;
-
+        // We use the Next-Step Mode: https://farama.org/Vector-Autoreset-Mode
+        boolean[] episodesStart = new boolean[numberOfEnvs];
         var runStats = new VectorizedRunStats(numberOfEnvs);
 
         float lossSum = 0f;
@@ -276,11 +277,14 @@ public abstract class AbstractAgent implements IAgent {
                 var reward = step.reward();
                 var done = step.done();
                 var nextState = step.state();
-                var exp = Experience.copy(idxEnv, state, actions.toDiscrete(idxEnv), step.reward(),
-                        nextState, step.term(), step.trunc());
-                replayBuffer.store(exp);
+                if (!episodesStart[idxEnv]) {
+                    var exp = Experience.copy(idxEnv, state, actions.toDiscrete(idxEnv), step.reward(),
+                            nextState, step.term(), step.trunc());
+                    replayBuffer.store(exp);
+                    runStats.addReward(idxEnv, reward);
+                }
 
-                runStats.addReward(idxEnv, reward);
+                episodesStart[idxEnv] = done;
                 if (done) {
                     ++episodes;
                     float avgLoss = lossSteps > 0? lossSum / lossSteps : 0;
@@ -445,7 +449,7 @@ public abstract class AbstractAgent implements IAgent {
      * @return the reward of the episode
      */
     private double runSingleEpisode(NDManager sub, boolean render) {
-        @Cleanup var envRender = new EnvRenderWindow();
+        @Cleanup var envRender = render ? new EnvRenderWindow() : null;
         if (!(env.reset(sub) instanceof EnvResetResult(var state, var _)))
             throw new IllegalStateException("Must be of type EnvResetResult!");
 
@@ -482,7 +486,7 @@ public abstract class AbstractAgent implements IAgent {
             throw new IllegalStateException("Must be of type EnvResetResult!");
 
         int numberOfEnvs = (int) state.getShape().get(0);
-        @Cleanup var envRender = new EnvRenderWindow(numberOfEnvs);
+        @Cleanup var envRender = render ? new EnvRenderWindow(numberOfEnvs) : null;
         var totalReward = new double[numberOfEnvs];
         var done = new boolean[numberOfEnvs];
         int pending = numberOfEnvs;

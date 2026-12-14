@@ -22,7 +22,7 @@ public class StableRetroGym extends VectorGym {
                     for wrapper, wrapper_params in wrappers:
                         params = dict(wrapper_params)
                         if 'video_folder' in wrapper_params:
-                            params['video_folder'] = f"{params['video_folder']}/{env_name}{idx}"
+                            params['video_folder'] = f"{params['video_folder']}/{env_name}-{idx}"
                         env = wrapper(env, **params)
                     return env
                 return _init_retro
