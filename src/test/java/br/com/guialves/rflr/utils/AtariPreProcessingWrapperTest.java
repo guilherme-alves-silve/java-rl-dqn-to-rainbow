@@ -2,8 +2,10 @@ package br.com.guialves.rflr.utils;
 
 import ai.djl.ndarray.NDArray;
 import ai.djl.ndarray.NDManager;
+import ai.djl.ndarray.index.NDIndex;
 import ai.djl.ndarray.types.DataType;
 import ai.djl.ndarray.types.Shape;
+import br.com.guialves.rflr.fixture.MockAtariEnv;
 import br.com.guialves.rflr.gymnasium4j.EnvStepResult;
 import br.com.guialves.rflr.gymnasium4j.Gym;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
@@ -15,17 +17,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.managedArrayCount;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
 @Slf4j
-class PreProcessingWrapperTest {
+class AtariPreProcessingWrapperTest {
 
     private NDManager manager;
     private IEnv env;
-    private PreProcessingWrapper wrapper;
+    private AtariPreProcessingWrapper wrapper;
 
     private static final int SKIP_FRAMES = 4;
     private static final int RESIZE_SIZE = 84;
@@ -40,7 +43,7 @@ class PreProcessingWrapperTest {
                 .importLib("ale_py")
                 .envName(ENV_NAME)
                 .build();
-        wrapper = new PreProcessingWrapper(env, SKIP_FRAMES, RESIZE_SIZE, CONCATENATE_FRAMES);
+        wrapper = new AtariPreProcessingWrapper(env, SKIP_FRAMES, RESIZE_SIZE, CONCATENATE_FRAMES);
         assertThat(env.observationSpaceStr()).contains("Box");
     }
 
@@ -219,9 +222,10 @@ class PreProcessingWrapperTest {
         var expectedShape = new Shape(CONCATENATE_FRAMES, RESIZE_SIZE, RESIZE_SIZE);
 
         for (int skip : skipValues) {
+            IO.println("skip: " + skip);
             @Cleanup var testEnv = Gym.make(ENV_NAME);
 
-            var testWrapper = new PreProcessingWrapper(testEnv, skip, RESIZE_SIZE, CONCATENATE_FRAMES);
+            var testWrapper = new AtariPreProcessingWrapper(testEnv, skip, RESIZE_SIZE, CONCATENATE_FRAMES);
             testWrapper.reset(manager);
             var action = testEnv.actionSpaceSample();
 
@@ -243,7 +247,7 @@ class PreProcessingWrapperTest {
             var expectedSize = new Shape(concat, RESIZE_SIZE, RESIZE_SIZE);
             @Cleanup var testEnv = Gym.make(ENV_NAME);
 
-            var testWrapper = new PreProcessingWrapper(testEnv, SKIP_FRAMES, RESIZE_SIZE, concat);
+            var testWrapper = new AtariPreProcessingWrapper(testEnv, SKIP_FRAMES, RESIZE_SIZE, concat);
             testWrapper.reset(manager);
             var action = testEnv.actionSpaceSample();
 
@@ -347,7 +351,7 @@ class PreProcessingWrapperTest {
         for (String envName : testEnvs) {
             try (var testEnv = Gym.make(envName)) {
 
-                var testWrapper = new PreProcessingWrapper(testEnv, SKIP_FRAMES, RESIZE_SIZE, CONCATENATE_FRAMES);
+                var testWrapper = new AtariPreProcessingWrapper(testEnv, SKIP_FRAMES, RESIZE_SIZE, CONCATENATE_FRAMES);
 
                 var resetResult = testWrapper.reset(manager);
                 var state = resetResult.state();
@@ -368,6 +372,60 @@ class PreProcessingWrapperTest {
             } catch (Exception e) {
                 log.warn("Could not test environment {}: {}", envName, e.getMessage());
             }
+        }
+    }
+
+    @Test
+    void shouldTestSlide() {
+        // (IEnv env, int skip, int resize, int concatenate)
+        int skipInitialStates = 3;
+        int mockObsDim = 6;
+        int mockActions = 3;
+        @Cleanup var wrapper = new AtariPreProcessingWrapper(new MockAtariEnv(mockObsDim, mockActions),
+                SKIP_FRAMES, 3, CONCATENATE_FRAMES);
+        var action = wrapper.actionSpaceSample();
+
+        int steps = 50;
+        var states = new ArrayList<NDArray>();
+        var slides = new int[steps][];
+        for (int i = 0; i < steps; i++) {
+            var stepResult = wrapper.step(action, manager);
+            states.add(stepResult.state());
+            assertEquals(DataType.UINT8, stepResult.state().getDataType());
+            slides[i] = stepResult.state().get(new NDIndex(":,0:1,0")).toUint8Array();
+            IO.println("slide %d: %s".formatted(i, Arrays.toString(slides[i])));
+        }
+
+        assertArrayEquals(new int[] {12, 16, 20, 24}, slides[5], "should slide from 5 to 7");
+        assertArrayEquals(new int[] {16, 20, 24, 28}, slides[6], "should slide from 5 to 7");
+        assertArrayEquals(new int[] {20, 24, 28, 32}, slides[7], "should slide from 5 to 7");
+        assertArrayEquals(new int[] {72, 76, 80, 84}, slides[20], "should slide from 20 to 22");
+        assertArrayEquals(new int[] {76, 80, 84, 88}, slides[21], "should slide from 20 to 22");
+        assertArrayEquals(new int[] {80, 84, 88, 92}, slides[22], "should slide from 20 to 22");
+        assertArrayEquals(new int[] {180, 184, 188, 192}, slides[47], "should slide from 47 to 49");
+        assertArrayEquals(new int[] {184, 188, 192, 196}, slides[48], "should slide from 47 to 49");
+        assertArrayEquals(new int[] {188, 192, 196, 200}, slides[49], "should slide from 47 to 49");
+        states.forEach(NDArray::close);
+    }
+
+    @Test
+    void shouldNotLeakArraysPerStep() {
+        wrapper.reset(manager);
+        var action = env.actionSpaceSample();
+
+        // warm up
+        for (int i = 0; i < 10; i++) {
+            @Cleanup var step = wrapper.step(action, manager);
+            IO.println("step: %s".formatted(step));
+        }
+        int baseline = managedArrayCount(manager);
+
+        for (int i = 0; i < 100; i++) {
+            try(var step = wrapper.step(action, manager)) {
+                IO.println("step: %s".formatted(step));
+            }
+            assertEquals(baseline, managedArrayCount(manager),
+                    "Array count grew at step " + i);
         }
     }
 }
