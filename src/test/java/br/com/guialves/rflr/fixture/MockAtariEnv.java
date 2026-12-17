@@ -19,7 +19,7 @@ import java.util.Collections;
  * {@code actionSpaceType()} on the env during selection, so this is enough to
  * satisfy the constructor.
  */
-public final class MockAtariEnv implements IEnv {
+public class MockAtariEnv implements IEnv {
 
     private static final int CHANNELS = 3;
     private final int obsDim;
