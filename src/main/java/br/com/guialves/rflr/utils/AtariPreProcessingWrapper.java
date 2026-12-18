@@ -23,6 +23,7 @@ import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.namedAs;
 import static br.com.guialves.rflr.djlutils.DJLMemoryManagement.subMgr;
 import static br.com.guialves.rflr.djlutils.DJLUtils.*;
 import static br.com.guialves.rflr.gymnasium4j.ActionSpaceType.ActionResult;
+import static java.util.Objects.requireNonNull;
 
 /**
  * A preprocessing wrapper for reinforcement learning environments that implements
@@ -42,7 +43,7 @@ import static br.com.guialves.rflr.gymnasium4j.ActionSpaceType.ActionResult;
  *
  * <p><b>Memory Management:</b>
  * Unlike Python's reference counting, this implementation uses RAII
- * ({@linktourl https://en.wikipedia.org/wiki/Resource_acquisition_is_initialization})
+ * ({@link <a href="https://en.wikipedia.org/wiki/Resource_acquisition_is_initialization">Resource acquisition is initialization</a>})
  * pattern with try-with-resources blocks to ensure proper NDArray cleanup.
  * Arrays that need to survive beyond method scope are explicitly attached to the parent manager.
  *
@@ -67,21 +68,23 @@ public final class AtariPreProcessingWrapper implements IEnv {
     private final int concatenate;
     private final Image.Interpolation interpolation;
     private final Deque<NDArray> frames;
-    private final NDManager subManager;
+    private final NDManager framesManager;
 
     public AtariPreProcessingWrapper(IEnv env, int skip, int resize, int concatenate) {
         this(env, skip, resize, concatenate, Image.Interpolation.BILINEAR);
     }
 
     public AtariPreProcessingWrapper(IEnv env, int skip, int resize, int concatenate, Image.Interpolation interpolation) {
-        if (concatenate < 1) throw new IllegalArgumentException("concatenate must be greater or equal to 1!");
+        if (skip < 1) throw new IllegalArgumentException("skip must be >= 1");
+        if (resize <= 0) throw new IllegalArgumentException("resize must be > 0");
+        if (concatenate < 1) throw new IllegalArgumentException("concatenate must be >= 1");
         this.env = env;
         this.skip = skip;
         this.concatenate = concatenate;
         this.resize = resize;
-        this.interpolation = interpolation;
+        this.interpolation = requireNonNull(interpolation, "interpolation cannot be null!");
         this.frames = new ArrayDeque<>(concatenate);
-        this.subManager = newSubManager();
+        this.framesManager = newSubManager();
     }
 
     private static @NonNull NDManager newSubManager() {
@@ -94,7 +97,7 @@ public final class AtariPreProcessingWrapper implements IEnv {
 
         @Cleanup var imgSub = subMgr(sub, "apprc");
 
-        var rewards = new ArrayList<Double>();
+        var rewards = new double[Math.max(skip, concatenate)];
         var steps = skipFrames(action, imgSub, rewards);
         var penultimateStep = steps[0];
         var lastStep = steps[1];
@@ -104,7 +107,7 @@ public final class AtariPreProcessingWrapper implements IEnv {
         var lastFrame = grayscaleAndResize(lastStep.state());
         if (skip > 1 && penultimateStep != null) {
             var penultiFrame = grayscaleAndResize(penultimateStep.state());
-            addFramesToSolveFlickeryFrame(lastFrame, penultiFrame);
+            addLikeLRUSolvedFlickeringFrame(lastFrame, penultiFrame);
         } else {
             addLikeLRU(lastFrame);
         }
@@ -122,31 +125,77 @@ public final class AtariPreProcessingWrapper implements IEnv {
         );
     }
 
+    /**
+     * @param state expected in the format HWC (Height, Width, Channels)
+     */
     private NDArray grayscaleAndResize(NDArray state) {
         var grayscale = grayscaleFrame(state);
         return resizeFrame(grayscale);
     }
 
-    private void addFramesToSolveFlickeryFrame(NDArray lastFrame, NDArray penultiFrame) {
+    /**
+     * Mitigates the Atari frame-flickering artifact by computing the pixel-wise
+     * maximum of the two most recent observations and pushing the result into
+     * the frame LRU buffer.
+     *
+     * <p>Atari games often do not render every sprite on every frame due to
+     * hardware restrictions. Sprites (e.g., the knights in Joust) may be
+     * rendered every other frame, or even every 3 frames (e.g., Wizard of Wor).
+     * As recommended by the ALE documentation, the standard workaround is to
+     * compute the pixel-wise maximum of the previous 2 observations:
+     *
+     * <blockquote>
+     * "Frame flickering: Atari games often do not render every sprite every frame
+     * due to hardware restrictions. Instead, sprites (such as the knights in Joust)
+     * are sometimes rendered every other frame or even (in Wizard of Wor) every 3
+     * frames. The standard way of handling this computing [sic] the pixel-wise maximum
+     * of the previous 2 observations."
+     * </blockquote>
+     *
+     * <p>This implementation applies {@code lastFrame.maximum(penultiFrame)} and
+     * stores the result in the LRU buffer via {@link #addLikeLRU(NDArray)}.
+     *
+     * @param lastFrame     the most recent observation (must have the same shape
+     *                      as {@code penultiFrame})
+     * @param penultiFrame  the second most recent observation
+     *
+     * @see <a href="https://ale.farama.org/multi-agent-environments/">
+     *      ALE — Multi-agent environments</a>
+     * @see <a href="https://forums.atariage.com/topic/335228-quick-question-about-frame-blending/">
+     *      AtariAge — Quick question about frame blending</a>
+     */
+    private void addLikeLRUSolvedFlickeringFrame(NDArray lastFrame, NDArray penultiFrame) {
         var flickeryFrameSolved = lastFrame.maximum(penultiFrame);
         addLikeLRU(flickeryFrameSolved);
-        flickeryFrameSolved.attach(subManager);
+        flickeryFrameSolved.attach(framesManager);
     }
 
+    /**
+     * Inserts {@code newFrame} into the LRU buffer, evicting and closing the
+     * oldest frame if the buffer is already full.
+     *
+     * <p>Closing the evicted {@code NDArray} releases its native memory, which
+     * is required to avoid leaks when frames are managed outside the JVM heap.
+     *
+     * @param newFrame the frame to insert; must not be {@code null}
+     */
     private void addLikeLRU(NDArray newFrame) {
         var oldFrame = frames.poll();
         if (oldFrame != null) oldFrame.close();
         frames.addLast(newFrame);
     }
 
-    EnvStepResult[] skipFrames(ActionResult action, NDManager sub, List<Double> rewards) {
+    EnvStepResult[] skipFrames(ActionResult action, NDManager sub, double[] rewards) {
 
         EnvStepResult penultimateStep = null;
         EnvStepResult lastStep = null;
         for (int i = 0; i < skip; i++) {
             penultimateStep = lastStep;
             lastStep = env.step(action, sub);
-            rewards.add(lastStep.reward());
+            if (i >= rewards.length) {
+                System.out.println();
+            }
+            rewards[i] = lastStep.reward();
             if (lastStep.done()) break;
         }
 
@@ -167,15 +216,15 @@ public final class AtariPreProcessingWrapper implements IEnv {
                 .transpose(AXIS_2, AXIS_0, AXIS_1);
     }
 
-    Pair<NDArray, Double> finishConcatenateFrames(Deque<NDArray> frames, List<Double> rewards, boolean isReset) {
-        while (frames.size() < concatenate) {
+    Pair<NDArray, Double> finishConcatenateFrames(Deque<NDArray> frames, double[] rewards, boolean isReset) {
+        for (int i = 0; frames.size() < concatenate; ++i) {
             frames.add(frames.getLast().duplicate());
-            if (isReset) rewards.add(0.0);
-            else rewards.add(rewards.getLast());
+            if (isReset) rewards[i] = 0.0;
+            else rewards[i] = rewards[i > 0? i - 1 : 0];
         }
 
         var state = namedAs(NDArrays.concat(new NDList(frames), AXIS_0), "s");
-        frames.forEach(frame -> frame.attach(subManager));
+        frames.forEach(frame -> frame.attach(framesManager));
 
         double totalReward = getTotalReward(rewards);
         return new Pair<>(state, totalReward);
@@ -187,7 +236,7 @@ public final class AtariPreProcessingWrapper implements IEnv {
      * tends to execute faster, and in RL we do
      * many iterations.
      */
-    double getTotalReward(List<Double> rewards) {
+    double getTotalReward(double[] rewards) {
         double totalReward = 0;
         for (var reward : rewards) {
             totalReward += reward;
@@ -209,8 +258,7 @@ public final class AtariPreProcessingWrapper implements IEnv {
 
         var gray = grayscaleFrame(rawState);
         var resized = resizeFrame(gray);
-        var rewards = new ArrayList<Double>();
-        rewards.add(0.0);
+        var rewards = new double[Math.max(skip, concatenate)];
 
         frames.add(resized.duplicate());
         var result = finishConcatenateFrames(frames, rewards, IS_RESET);
@@ -223,6 +271,6 @@ public final class AtariPreProcessingWrapper implements IEnv {
     @Override
     public void close() {
         env.close();
-        subManager.close();
+        framesManager.close();
     }
 }

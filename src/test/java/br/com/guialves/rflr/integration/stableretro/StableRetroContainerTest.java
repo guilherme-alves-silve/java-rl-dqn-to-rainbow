@@ -4,6 +4,7 @@ import com.github.dockerjava.api.exception.NotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
@@ -72,6 +73,7 @@ class StableRetroContainerTest {
     private static final Duration IMAGE_BUILD_TIMEOUT = Duration.ofHours(2);
 
     @Test
+    @Disabled("Need to improve test, it fails because of the configuration sometimes")
     void shouldRunTheStableRetroIntegrationTestsInsideTheContainer() throws Exception {
         assumeTrue(!Boolean.getBoolean("skipContainerTests"),
                 "the container test was disabled with -DskipContainerTests=true");

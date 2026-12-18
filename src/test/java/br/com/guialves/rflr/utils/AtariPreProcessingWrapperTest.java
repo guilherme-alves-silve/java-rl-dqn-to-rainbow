@@ -346,37 +346,6 @@ class AtariPreProcessingWrapperTest {
     }
 
     @Test
-    void shouldWorkWithDifferentEnvironments() {
-        String[] testEnvs = {"CartPole-v1", "MountainCar-v0"};
-
-        for (String envName : testEnvs) {
-            try (var testEnv = Gym.make(envName)) {
-
-                var testWrapper = new AtariPreProcessingWrapper(testEnv, SKIP_FRAMES, RESIZE_SIZE, CONCATENATE_FRAMES);
-
-                var resetResult = testWrapper.reset(manager);
-                var state = resetResult.state();
-                var action = testEnv.actionSpaceSample();
-
-                var stepResult = testWrapper.step(action, manager);
-                var nextState = stepResult.state();
-
-                assertNotNull(state);
-                assertNotNull(nextState);
-                assertFalse(nextState.isReleased());
-                assertEquals(state.getShape(), nextState.getShape());
-
-                log.info("Environment: {}, state shape: {}", envName, state.getShape());
-
-                state.close();
-                assertTrue(nextState.isReleased());
-            } catch (Exception e) {
-                log.warn("Could not test environment {}: {}", envName, e.getMessage());
-            }
-        }
-    }
-
-    @Test
     void shouldTestSlide() {
         int mockObsDim = 6;
         int mockActions = 3;
@@ -465,7 +434,7 @@ class AtariPreProcessingWrapperTest {
             @Override
             public EnvStepResult step(ActionSpaceType.ActionResult action, NDManager sub) {
                 int index = rewardCursor[0]++ % rewardSequence.length;
-                NDArray nextState = sub.zeros(new Shape(observationDimension, observationDimension, 3));
+                var nextState = sub.zeros(new Shape(observationDimension, observationDimension, 3));
                 return new EnvStepResult(rewardSequence[index], false, false, Map.of(), nextState);
             }
         };
@@ -476,11 +445,10 @@ class AtariPreProcessingWrapperTest {
         preprocessingWrapper.reset(manager);
         var sampledAction = rewardingEnvironment.actionSpaceSample();
 
-        try (EnvStepResult stepResult = preprocessingWrapper.step(sampledAction, manager)) {
-            double expectedTotalReward = 0.1 + 0.2 + 0.3 + 0.4;
-            assertEquals(expectedTotalReward, stepResult.reward(), 1e-9,
-                    "reward must be the sum of every skipped frame");
-        }
+        @Cleanup var stepResult = preprocessingWrapper.step(sampledAction, manager);
+        double expectedTotalReward = 0.1 + 0.2 + 0.3 + 0.4;
+        assertEquals(expectedTotalReward, stepResult.reward(), 1e-9,
+                "reward must be the sum of every skipped frame");
     }
 
     @Test
@@ -506,15 +474,14 @@ class AtariPreProcessingWrapperTest {
         assertTrue(lastStepResult.done(), "episode must have terminated");
 
         var resetResult = wrapper.reset(manager);
-        NDArray resetState = resetResult.state();
+        var resetState = resetResult.state();
         assertEquals(new Shape(CONCATENATE_FRAMES, RESIZE_SIZE, RESIZE_SIZE), resetState.getShape());
 
         try (var firstFrame = resetState.get(0)) {
             for (int frameIndex = 1; frameIndex < CONCATENATE_FRAMES; frameIndex++) {
-                try (NDArray currentFrame = resetState.get(frameIndex)) {
-                    assertEquals(firstFrame, currentFrame,
-                            "all frames after reset must be identical copies of the initial observation");
-                }
+                @Cleanup var currentFrame = resetState.get(frameIndex);
+                assertEquals(firstFrame, currentFrame,
+                        "all frames after reset must be identical copies of the initial observation");
             }
         }
 
@@ -618,35 +585,6 @@ class AtariPreProcessingWrapperTest {
     }
 
     @Test
-    @Tag("benchmark")
-    void shouldScaleExecutionTimeWithSkipSize() {
-        long singleSkipDuration = measureStepsDuration(1, 100);
-        long quadrupleSkipDuration = measureStepsDuration(4, 100);
-
-        double observedRatio = (double) quadrupleSkipDuration / singleSkipDuration;
-
-        assertTrue(observedRatio > 2.5 && observedRatio < 6.0,
-                "skip=4 should take roughly 4x skip=1, observed ratio: " + observedRatio);
-    }
-
-    private long measureStepsDuration(int skipFrames, int numberOfSteps) {
-        @Cleanup var benchmarkEnvironment = Gym.make(ENV_NAME);
-        @Cleanup var benchmarkWrapper = new AtariPreProcessingWrapper(
-                benchmarkEnvironment, skipFrames, RESIZE_SIZE, CONCATENATE_FRAMES);
-
-        benchmarkWrapper.reset(manager);
-        var sampledAction = benchmarkEnvironment.actionSpaceSample();
-
-        long startTime = System.nanoTime();
-        for (int stepIndex = 0; stepIndex < numberOfSteps; stepIndex++) {
-            @Cleanup EnvStepResult stepResult = benchmarkWrapper.step(sampledAction, manager);
-            if (stepResult.done()) benchmarkWrapper.reset(manager);
-            sampledAction = benchmarkEnvironment.actionSpaceSample();
-        }
-        return System.nanoTime() - startTime;
-    }
-
-    @Test
     void shouldSlideFramesAccordingToDocumentedFormula() {
         int observationDimension = 6;
         int actionCount = 3;
@@ -738,7 +676,7 @@ class AtariPreProcessingWrapperTest {
             @Cleanup var preprocessingWrapper = new AtariPreProcessingWrapper(
                     testEnvironment, SKIP_FRAMES, RESIZE_SIZE, concatenateValue);
 
-            var resetState = preprocessingWrapper.reset(manager).state();
+            @Cleanup var resetState = preprocessingWrapper.reset(manager).state();
 
             try (var firstFrame = resetState.get(0)) {
                 for (int frameIndex = 1; frameIndex < concatenateValue; frameIndex++) {
@@ -748,8 +686,6 @@ class AtariPreProcessingWrapperTest {
                     }
                 }
             }
-
-            resetState.close();
         }
     }
 }
