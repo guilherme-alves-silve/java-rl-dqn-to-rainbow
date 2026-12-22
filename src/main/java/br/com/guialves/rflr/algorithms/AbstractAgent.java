@@ -333,15 +333,17 @@ public abstract class AbstractAgent implements IAgent {
             noisyNetwork.resetNoise();
         }
 
+        long[] actions = onlineNet.forwardLongs(states,
+                qValue -> qValue.stopGradient().argMax(AXIS_1));
         if (!test) {
-            var rand = ThreadLocalRandom.current().nextFloat();
-            if (rand < epsilon) {
-                return env.actionSpaceSample();
+            var random = ThreadLocalRandom.current();
+            for (int i = 0; i < actions.length; ++i) {
+                if (random.nextFloat() < epsilon) {
+                    actions[i] = random.nextInt(0, onlineNet.actions());
+                }
             }
         }
 
-        long[] actions = onlineNet.forwardLongs(states,
-                qValue -> qValue.stopGradient().argMax(AXIS_1));
         return actionSpaceType.get(actions);
     }
 

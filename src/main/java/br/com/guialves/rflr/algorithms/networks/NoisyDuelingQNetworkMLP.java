@@ -35,13 +35,14 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
  *  <a href="https://github.com/Curt-Park/rainbow-is-all-you-need/blob/master/05_noisy_net.py">Python - Noisy Net</a>
  */
 @Slf4j
-@Accessors(fluent = true)
 @ToString
+@Accessors(fluent = true)
 public class NoisyDuelingQNetworkMLP implements INoisyNetwork {
 
     private boolean training;
     private final NDManager subManager;
     private final int observations;
+    @Getter
     private final int actions;
     private final Model model;
     private final DuelingLayer net;

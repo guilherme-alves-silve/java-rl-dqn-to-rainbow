@@ -56,6 +56,7 @@ public class RainbowQNetworkCNN implements IRainbowQNetwork {
     private final NDManager subManager;
     private final int channels;
     private final int observations;
+    @Getter
     private final int actions;
     private final int atoms;
     private final CategoricalBellmanProjection catProj;

@@ -47,14 +47,16 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  * <p>Default support: {@code Vmin = -10}, {@code Vmax = 10}, {@code atoms = 51}.
  */
 @Slf4j
-@Accessors(fluent = true)
 @ToString
+@Accessors(fluent = true)
 public class RainbowQNetworkMLP implements IRainbowQNetwork {
 
     private boolean training;
     private final NDManager subManager;
     private final int observations;
+    @Getter
     private final int actions;
+    @Getter
     private final int atoms;
     private final CategoricalBellmanProjection catProj;
     @Getter
@@ -216,11 +218,6 @@ public class RainbowQNetworkMLP implements IRainbowQNetwork {
                                   final NDArray dones,
                                   final float gamma) {
         return catProj.project(probNextDist, rewards, dones, gamma);
-    }
-
-    @Override
-    public int atoms() {
-        return atoms;
     }
 
     @Override

@@ -21,6 +21,8 @@ public interface IDeepQNetwork extends INetwork {
 
     Block getBlock();
 
+    int actions();
+
     void eval();
 
     void train();

@@ -535,12 +535,8 @@ public final class PythonDataStructures {
      * @return the dtype name
      */
     private static String numpyDtype(PyObject obj) {
-        var dtype = attr(obj, "dtype");
-        try {
-            return attrStr(dtype, "name");
-        } finally {
-            decRef(dtype);
-        }
+        @Cleanup var dtype = attr(obj, "dtype");
+        return attrStr(dtype, "name");
     }
 
     /**
@@ -551,12 +547,8 @@ public final class PythonDataStructures {
      * @return the number of dimensions
      */
     private static int numpyNdim(PyObject obj) {
-        var ndim = attr(obj, "ndim");
-        try {
-            return (int) toLongChecked(ndim);
-        } finally {
-            decRef(ndim);
-        }
+        @Cleanup var ndim = attr(obj, "ndim");
+        return (int) toLongChecked(ndim);
     }
 
     private static IllegalArgumentException unsupportedNumpyDtype(String dtype) {

@@ -11,8 +11,10 @@ import ai.djl.nn.Block;
 import ai.djl.nn.SequentialBlock;
 import ai.djl.training.ParameterStore;
 import br.com.guialves.rflr.utils.ModelPathResolver;
+import lombok.Getter;
 import lombok.SneakyThrows;
 import lombok.ToString;
+import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -31,11 +33,13 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
  */
 @Slf4j
 @ToString
+@Accessors(fluent = true)
 public class DeepQNetworkMLP implements IDeepQNetwork {
 
     private boolean training;
     private final NDManager subManager;
     private final int observations;
+    @Getter
     private final int actions;
     private final Model model;
     private final SequentialBlock net;
