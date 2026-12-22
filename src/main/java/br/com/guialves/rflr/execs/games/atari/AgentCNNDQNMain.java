@@ -22,7 +22,7 @@ import static br.com.guialves.rflr.utils.PropUtils.getBoolProp;
 import static br.com.guialves.rflr.utils.PropUtils.getIntProp;
 
 /**
- * Atari <b>Pong</b> ({@code ALE/Pong-v5}) trained with a convolutional DQN.
+ * Atari <b>Pong</b> ({@code PongNoFrameskip-v4}) trained with a convolutional DQN.
  *
  * <h2>Hyperparameters</h2>
  * The values below follow the modern Atari DQN protocol. The primary source is the
@@ -222,7 +222,7 @@ public class AgentCNNDQNMain {
      *     ))
      *
      * and buildDQN(config, env, optimizer, plotTrackers, parent) with the raw env,
-     * instead of the PreProcessingWrapper used above.
+     * instead of the AtariPreProcessingWrapper used above.
      */
 
     private static IAgent buildDQN(RLConfig config,

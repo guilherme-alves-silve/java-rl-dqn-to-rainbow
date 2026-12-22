@@ -43,7 +43,8 @@ import static java.util.Objects.requireNonNull;
  *
  * <p><b>Memory Management:</b>
  * Unlike Python's reference counting, this implementation uses RAII
- * ({@link <a href="https://en.wikipedia.org/wiki/Resource_acquisition_is_initialization">Resource acquisition is initialization</a>})
+ * ({@link <a href="https://en.wikipedia.org/wiki/Resource_acquisition_is_initialization">
+ *     Resource acquisition is initialization</a>})
  * pattern with try-with-resources blocks to ensure proper NDArray cleanup.
  * Arrays that need to survive beyond method scope are explicitly attached to the parent manager.
  *
@@ -54,11 +55,17 @@ import static java.util.Objects.requireNonNull;
  *   <li>After resizing, arrays are transposed to CHW (Channels, Height, Width) for neural network input</li>
  *   <li>Frame concatenation happens along the channel dimension (axis 0 after transpose)</li>
  * </ul>
+ *
+ * Reference:
+ *  <a href="https://gymnasium.farama.org/v1.3.0/_modules/gymnasium/wrappers/atari_preprocessing/">
+ *      Source code for gymnasium.wrappers.atari_preprocessing</a>
  */
 @NotThreadSafe
 public final class AtariPreProcessingWrapper implements IEnv {
 
+    /** Marker for {@link #finishConcatenateFrames} indicating a reset call. */
     private static final boolean IS_RESET = true;
+    /** Marker for {@link #finishConcatenateFrames} indicating a step call. */
     private static final boolean IS_STEP = false;
 
     @Delegate
@@ -205,17 +212,44 @@ public final class AtariPreProcessingWrapper implements IEnv {
         };
     }
 
+    /**
+     * Converts an HWC RGB frame to a single-channel grayscale frame.
+     *
+     * @param state HWC frame (Height, Width, Channels)
+     * @return HW grayscale frame as {@link DataType#UINT8}
+     */
     NDArray grayscaleFrame(NDArray state) {
         return state.toType(DataType.FLOAT32, false)
                 .mean(AXIS_2_ARR, KEEP_DIMS)
                 .toType(DataType.UINT8, false);
     }
 
+    /**
+     * Resizes an HW (grayscale) frame to {@code resize x resize} and transposes
+     * it from HW to CHW layout for neural-network input.
+     *
+     * @param state HW grayscale frame
+     * @return CHW frame of shape {@code [1, resize, resize]}
+     */
     NDArray resizeFrame(NDArray state) {
         return NDImageUtils.resize(state, resize, resize, interpolation)
                 .transpose(AXIS_2, AXIS_0, AXIS_1);
     }
 
+    /**
+     * Pads the {@code frames} deque to {@code concatenate} entries by duplicating
+     * the most recent frame, concatenates all frames along the channel axis
+     * (axis 0), and computes the total reward from {@code rewards}.
+     *
+     * <p>When {@code isReset} is {@code true}, padding rewards are set to
+     * {@code 0.0}; otherwise, they replicate the previous reward to preserve
+     * the reward sum semantics of frame skipping.
+     *
+     * @param frames   the frame LRU deque; will be mutated (padded)
+     * @param rewards  the per-step rewards; will be mutated during padding
+     * @param isReset  {@code true} on reset, {@code false} on step
+     * @return a pair of (concatenated state, total reward)
+     */
     Pair<NDArray, Double> finishConcatenateFrames(Deque<NDArray> frames, double[] rewards, boolean isReset) {
         for (int i = 0; frames.size() < concatenate; ++i) {
             frames.add(frames.getLast().duplicate());
@@ -231,10 +265,14 @@ public final class AtariPreProcessingWrapper implements IEnv {
     }
 
     /**
-     * Implemented this way to optimize the execution,
-     * lambda is sugar syntax but for each loop
-     * tends to execute faster, and in RL we do
-     * many iterations.
+     * Returns the sum of all rewards in the array.
+     *
+     * <p>Implemented this way to optimize the execution: lambda is sugar
+     * syntax, but a for-each loop tends to execute faster, and in RL we
+     * do many iterations.
+     *
+     * @param rewards the reward array
+     * @return the sum of all elements
      */
     double getTotalReward(double[] rewards) {
         double totalReward = 0;

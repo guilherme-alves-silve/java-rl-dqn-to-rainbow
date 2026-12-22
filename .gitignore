@@ -248,3 +248,4 @@ output_models/
 output_evaluations/
 uv.lock
 pyproject.toml
+docs\manim\media\
