@@ -11,7 +11,7 @@ import br.com.guialves.rflr.execs.RLConfig;
 import br.com.guialves.rflr.execs.RLRunOptions;
 import br.com.guialves.rflr.execs.RLRunner;
 import br.com.guialves.rflr.gymnasium4j.IEnv;
-import br.com.guialves.rflr.utils.PreProcessingWrapper;
+import br.com.guialves.rflr.utils.AtariPreProcessingWrapper;
 import br.com.guialves.rflr.utils.dataviz.PlotTrackers;
 
 import java.util.List;
@@ -22,7 +22,7 @@ import static br.com.guialves.rflr.utils.PropUtils.getBoolProp;
 import static br.com.guialves.rflr.utils.PropUtils.getIntProp;
 
 /**
- * Atari <b>Pong</b> ({@code ALE/Pong-v5}) trained with a convolutional DQN.
+ * Atari <b>Pong</b> ({@code PongNoFrameskip-v4}) trained with a convolutional DQN.
  *
  * <h2>Hyperparameters</h2>
  * The values below follow the modern Atari DQN protocol. The primary source is the
@@ -63,7 +63,7 @@ import static br.com.guialves.rflr.utils.PropUtils.getIntProp;
  * The budget of the papers is counted in <b>emulator frames</b>, and the ALE v5
  * environment repeats the action <b>4 times</b> inside the env
  * ({@code frameskip: 4} in the registration). On top of that, the
- * {@link PreProcessingWrapper} takes {@code FRAMES_SKIP} env steps for each of the
+ * {@link AtariPreProcessingWrapper} takes {@code FRAMES_SKIP} env steps for each of the
  * {@code CHANNELS} stacked frames. Therefore:
  * <pre>
  * emulator frames per agent step = FRAMES_SKIP * CHANNELS = 4 * 4 = 16
@@ -201,7 +201,7 @@ public class AgentCNNDQNMain {
         var config = builder.build();
 
         return RLRunner.run(config, (env, optimizer, plotTrackers, parent) -> {
-            var preProcessing = new PreProcessingWrapper(env, config.framesSkip(), config.resize(), config.concatenate());
+            var preProcessing = new AtariPreProcessingWrapper(env, config.framesSkip(), config.resize(), config.concatenate());
             return buildDQN(config, preProcessing, optimizer, plotTrackers, parent);
         });
     }
@@ -222,7 +222,7 @@ public class AgentCNNDQNMain {
      *     ))
      *
      * and buildDQN(config, env, optimizer, plotTrackers, parent) with the raw env,
-     * instead of the PreProcessingWrapper used above.
+     * instead of the AtariPreProcessingWrapper used above.
      */
 
     private static IAgent buildDQN(RLConfig config,
