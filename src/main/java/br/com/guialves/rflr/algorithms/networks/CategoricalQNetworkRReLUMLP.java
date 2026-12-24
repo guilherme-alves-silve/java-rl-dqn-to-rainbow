@@ -12,8 +12,10 @@ import ai.djl.training.ParameterStore;
 import br.com.guialves.rflr.algorithms.networks.distributional.CategoricalBellmanProjection;
 import br.com.guialves.rflr.utils.ModelPathResolver;
 import lombok.Cleanup;
+import lombok.Getter;
 import lombok.SneakyThrows;
 import lombok.ToString;
+import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -41,12 +43,15 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  */
 @Slf4j
 @ToString
+@Accessors(fluent = true)
 public class CategoricalQNetworkRReLUMLP implements IDeepQNetwork, ICategoricalNetwork {
 
     private boolean training;
     private final NDManager subManager;
     private final int observations;
+    @Getter
     private final int actions;
+    @Getter
     private final int atoms;
     private final CategoricalBellmanProjection catProj;
     private final Model model;
@@ -187,10 +192,6 @@ public class CategoricalQNetworkRReLUMLP implements IDeepQNetwork, ICategoricalN
                                   final NDArray dones,
                                   final float gamma) {
         return catProj.project(probNextDist, rewards, dones, gamma);
-    }
-
-    public int atoms() {
-        return atoms;
     }
 
     /**

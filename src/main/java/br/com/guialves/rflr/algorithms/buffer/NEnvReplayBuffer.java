@@ -61,7 +61,7 @@ public class NEnvReplayBuffer implements IPrioritizedBuffer, INStepBuffer {
         this.subManager = subMgr(parent, getClass());
         var envNumberAndReplayBuffer = new HashMap<Integer, IReplayBuffer>();
         IntStream.range(0, numberOfEnvs).forEach(i -> {
-            var replayBuffer = requireNonNull(replayBufferFactory.create(capacityPerEnv), "replayBuffer must no be null!");
+            var replayBuffer = requireNonNull(replayBufferFactory.create(capacityPerEnv), "replayBuffer must not be null!");
             if (replayBuffer.capacity() != capacityPerEnv) throw new IllegalArgumentException(
                     "The replay buffer in env %d must use the capacityPerEnv %d".formatted(i, capacityPerEnv));
             envNumberAndReplayBuffer.put(i, replayBuffer);

@@ -21,6 +21,7 @@ import lombok.Cleanup;
 import lombok.Getter;
 import lombok.SneakyThrows;
 import lombok.ToString;
+import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -49,11 +50,14 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.*;
  */
 @Slf4j
 @ToString
+@Accessors(fluent = true)
 public class CarlaRainbowQNetwork implements IRainbowQNetwork {
 
     private boolean training;
     private final NDManager subManager;
+    @Getter
     private final int actions;
+    @Getter
     private final int atoms;
     private final CarlaStateSpec spec;
     private final CategoricalBellmanProjection catProj;
@@ -215,11 +219,6 @@ public class CarlaRainbowQNetwork implements IRainbowQNetwork {
                                   final NDArray dones,
                                   final float gamma) {
         return catProj.project(probNextDist, rewards, dones, gamma);
-    }
-
-    @Override
-    public int atoms() {
-        return atoms;
     }
 
     @Override

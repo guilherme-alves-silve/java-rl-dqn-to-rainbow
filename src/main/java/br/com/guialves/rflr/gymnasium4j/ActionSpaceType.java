@@ -1,6 +1,7 @@
 package br.com.guialves.rflr.gymnasium4j;
 
 import br.com.guialves.rflr.python.numpy.NumPyByteBuffer;
+import lombok.Cleanup;
 import lombok.Getter;
 import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +13,7 @@ import static br.com.guialves.rflr.python.PythonDataStructures.*;
 import static br.com.guialves.rflr.python.PythonRuntime.*;
 import static br.com.guialves.rflr.python.PythonTypeChecks.isPyNull;
 import static br.com.guialves.rflr.python.PythonTypeChecks.isSequence;
+import static java.util.Objects.requireNonNull;
 import static org.bytedeco.cpython.global.python.PyFloat_AsDouble;
 
 /**
@@ -86,13 +88,11 @@ public enum ActionSpaceType {
     };
 
     static ActionSpaceType detectActionSpaceType(PyObject pyActionSpace) {
-        var pySpaceClass = attr(pyActionSpace, "__class__");
-        var pyClassName = attr(pySpaceClass, "__name__");
+        @Cleanup var pySpaceClass = attr(pyActionSpace, "__class__");
+        @Cleanup var pyClassName = attr(pySpaceClass, "__name__");
 
-        String name = toStr(pyClassName, "pyClassName");
-
-        decRef(pyClassName);
-        decRef(pySpaceClass);
+        String name = requireNonNull(toStr(pyClassName, "pyClassName"),
+                "pyClassName cannot be null!");
 
         return switch (name) {
             case "Discrete" -> ActionSpaceType.DISCRETE;

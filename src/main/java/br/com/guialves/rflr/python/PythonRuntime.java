@@ -360,7 +360,8 @@ public final class PythonRuntime {
             PyErr_Print();
             throw new IllegalArgumentException("Attribute not found: " + attr);
         }
-        return result;
+
+        return PyRef.of(result);
     }
 
     public static boolean hasAttr(PyObject obj, String name) {

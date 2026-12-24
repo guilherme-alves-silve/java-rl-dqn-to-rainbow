@@ -11,9 +11,11 @@ import ai.djl.training.ParameterStore;
 import br.com.guialves.rflr.algorithms.networks.layers.DuelingLayer;
 import br.com.guialves.rflr.algorithms.networks.layers.DuelingType;
 import br.com.guialves.rflr.utils.ModelPathResolver;
+import lombok.Getter;
 import lombok.NonNull;
 import lombok.SneakyThrows;
 import lombok.ToString;
+import lombok.experimental.Accessors;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
@@ -33,11 +35,13 @@ import static br.com.guialves.rflr.djlutils.DJLUtils.initGradients;
  */
 @Slf4j
 @ToString
+@Accessors(fluent = true)
 public class DuelingQNetworkMLP implements IDeepQNetwork {
 
     private boolean training;
     private final NDManager subManager;
     private final int observations;
+    @Getter
     private final int actions;
     private final Model model;
     private final DuelingLayer net;
