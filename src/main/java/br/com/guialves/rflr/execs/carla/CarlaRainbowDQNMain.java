@@ -143,7 +143,7 @@ import static java.lang.System.getProperty;
  * run wants:</p>
  *
  * <pre>{@code
- * CarlaUE4.exe -carlaserver -qualitylevels=Low -resx=1280 -resy=720 -RenderOffScreen
+ * /path/to/CarlaUE4 -carla-rpc-port=2000 -quality-level=Low -resx=1280 -resy=720 -RenderOffScreen
  * }</pre>
  *
  * <p>Whatever the mode, the world is delivered to the client on the
