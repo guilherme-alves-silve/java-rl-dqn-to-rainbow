@@ -28,6 +28,8 @@ six successors — up to the full **Rainbow** — are trained from Java against
   - [Substack](https://guilhermealvessilveira.substack.com/p/connecting-java-reinforcement-learning)
 - [Building the Core for the Autonomous Car (JavaPRO)](https://javapro.io/2026/09/08/building-the-core-for-the-autonomous-car/)
   - [Substack](https://neuralpalace.substack.com/p/building-the-core-for-the-autonomous)
+- [Waiting for approval - Driving an Autonomous Car in the CARLA Simulator and Other Games (JavaPRO)]()
+  - [Substack](https://neuralpalace.substack.com/p/driving-the-autonomous-car-in-carla-simulator)
 - [How to Never Forget Deep Q-Networks: Memory Palaces Meet Reinforcement Learning](https://neuralpalace.substack.com/p/how-to-never-forget-deep-q-networks)
 
 ## Codes and books used as reference
@@ -64,7 +66,7 @@ The series progresses in three articles:
 Agent DQN execution:
 ![Lunar Lander agent demo Java](docs/lunar_lander_agent_demo_java.gif)
 
-**Part 3 (WIP)** — CARLA autonomous driving integration with Rainbow DQN
+**Part 3** — CARLA autonomous driving integration with Rainbow DQN
 
 ### Related articles:
 - [Video Games and Reinforcement Learning](https://guilhermealvessilveira.substack.com/p/video-games-and-reinforcement-learning)
@@ -256,9 +258,11 @@ mvn compile exec:java \
 | `agent.showAllMetrics` | boolean | `true` | writes the graphs of the metrics (HTML in `testoutput/`) and opens them in a browser |
 | `agent.duelingType` | `MEAN` \| `MAX` | `MEAN` | how the dueling network aggregates the two streams |
 
-> The Atari agents count **emulator frames**, not agent steps: `framesLimit` is divided by
-> `FRAMES_SKIP` (4) to get the number of steps (`AgentCNNRainbowDQNMain.java:96`). The
-> LunarLander and CARLA agents take one step per frame.
+> Frame counting differs per environment: LunarLander and CARLA take one step per frame;
+> Pong's `framesLimit` is **emulator frames ÷ 4** (200M emulator frames → `50000000`, 40M →
+> `10000000`, see `AgentCNNDQNMain.java`); Galaxian's `framesLimit` is **emulator frames**
+> directly (`200000000` by default; divided by `FRAMES_SKIP` (4) and by `numberOfEnvs` in the
+> vectorized loop, `AgentCNNRainbowDQNMain.java:92-96`).
 
 Real examples:
 
@@ -281,6 +285,52 @@ mvn compile exec:java -Dexec.mainClass=br.com.guialves.rflr.execs.games.atari.Ag
 mvn compile exec:java -Dexec.mainClass=br.com.guialves.rflr.execs.base.AgentDuelingDQNMain \
   -Dagent.duelingType=MAX
 ```
+
+### RAM requirements by environment
+
+The replay buffers live in **CPU RAM**, not GPU VRAM, and are the dominant memory cost in
+the Atari and CARLA environments. Every transition stores **two observations** (current and
+next state), so the buffer cost is `capacity × 2 × observation bytes`. The numbers below
+assume one training run per machine and count the buffer's tensor data only; the OS, JVM
+heap, native PyTorch/CUDA, embedded CPython and — for Galaxian and CARLA — their extra
+processes must fit in the remaining RAM. GPU VRAM is a separate requirement.
+
+**Minimum practical RAM**
+
+| Environment | Minimum practical RAM | Shipped default fits on | What the code demands |
+|---|---|---|---|
+| LunarLander-v3 | 8 GB | 8 GB (any tier) | 64 B per transition: the default 30,000 buffer costs ≈0.002 GB; even 1,000,000 would be ≈0.06 GB. RAM is never the constraint. |
+| Pong | 8 GB tuned | 16 GB | 56,448 B per transition: the default 100,000 buffer costs ≈5.64 GB (5.26 GiB). On 8 GB use 50,000 transitions (≈2.82 GB) and the reduced 40M-frame budget (`-Dagent.bufferCapacity=50000 -Dagent.framesLimit=10000000`). |
+| Galaxian | 16 GB for the standard 64-env setup; 8 GB only tuned | 96 GB+ (not recommended on 64 GB) | 56,448 B per transition: the default 1,000,000 buffer costs ≈56.45 GB (52.57 GiB) plus ≈3–5 GiB for 64 async Python workers. On 8 GB use 16 envs, a 32,768 buffer and 40M frames (`-Dagent.numberOfEnvs=16 -Dagent.bufferCapacity=32768 -Dagent.framesLimit=40000000`). `bufferCapacity` must be divisible by `numberOfEnvs`. |
+| CARLA | 8 GB only as a tight pilot; 16 GB is the realistic minimum | 64 GB comfortably; 32 GB only dedicated with `Town01_Opt` | 426,016 B per transition (`float32`; the `uint8` layout is not implemented): the default 50,000 buffer costs ≈21.30 GB (19.84 GiB) plus the Unreal server (`Town10HD_Opt` adds ≈3.5 GB). On 8 GB use `Town01_Opt`, a 4,000 buffer and pilot with 100k–250k frames first; on 16 GB, 20,000 transitions on a dedicated machine. |
+
+**Maximum safe `bufferCapacity` and frame budget by RAM tier**
+
+These maxima leave room for memory that is already in use. Values marked **†** sit below
+the environment's default buffer (LunarLander 30,000 · Pong 100,000 · Galaxian 1,000,000 ·
+CARLA 50,000): a smaller replay buffer keeps fewer and less diverse transitions, so sample
+efficiency and final performance can degrade. Prefer the largest safe capacity your RAM
+allows.
+
+| Environment | 8 GB RAM | 16 GB RAM | 32 GB RAM | 64 GB RAM |
+|---|---|---|---|---|
+| **LunarLander-v3** | 300,000 · 0.019 GB · 300,000 frames | 300,000 · 0.019 GB · 300,000 frames | 300,000 · 0.019 GB · 300,000 frames | 300,000 · 0.019 GB · 300,000 frames |
+| **Pong** | 50,000 † · 2.82 GB · 40M emulator frames | 150,000 · 8.47 GB · 200M emulator frames | 400,000 · 22.58 GB · 200M emulator frames | 900,000 · 50.80 GB · 200M emulator frames |
+| **Galaxian** | 32,768 † · 1.85 GB · 40M frames · 16 envs (2,048/env) | 102,400 † · 5.78 GB · 200M frames · 64 envs (1,600/env) | 327,680 † · 18.50 GB · 200M frames · 64 envs (5,120/env) | 800,000 † · 45.16 GB · 200M frames · 64 envs (12,500/env) |
+| **CARLA** | 4,000 † · 1.70 GB · 2,000,000 frames · `Town01_Opt` only | 20,000 † · 8.52 GB · 2,000,000 frames · `Town01_Opt`, dedicated machine | 50,000 · 21.30 GB · 2,000,000 frames · `Town01_Opt` (`Town10HD_Opt` +3.5 GB server) | 100,000 · 42.60 GB · 2,000,000 frames · `Town10HD_Opt` |
+
+- **LunarLander-v3** — the cell shows 300,000 because the whole 300,000-frame default run
+  fits (≈0.019 GB of tensors); the shipped default is 30,000 and already solves the task.
+  Any capacity up to 300,000 is safe.
+- **Frame counters** — LunarLander `framesLimit` = environment steps (`300000`); Pong
+  `framesLimit` = emulator frames ÷ 4 (200M → `50000000`, 40M → `10000000`); Galaxian
+  `framesLimit` = emulator frames (`200000000`; `40000000` on 8 GB; 16 envs on 8 GB, 64 on
+  the higher tiers); CARLA frames are 50 ms simulation ticks (2,000,000 frames ≈ 27.8 h of
+  simulated driving).
+- **Memory details** — buffer RAM is decimal GB (1 GB = 10⁹ B) of tensor data only; PER
+  trees, n-step deques and Java objects add a few percent. `-Xmx` sets only the JVM heap
+  (`MAVEN_OPTS`, not `JAVA_OPTS`); the replay buffer is native CPU memory outside it.
+- **† Below the default** — Pong at 8 GB, Galaxian at every tier and CARLA at 8 and 16 GB.
 
 ### The command line of the agents
 
