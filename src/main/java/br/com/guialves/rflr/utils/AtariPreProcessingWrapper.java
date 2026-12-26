@@ -199,9 +199,6 @@ public final class AtariPreProcessingWrapper implements IEnv {
         for (int i = 0; i < skip; i++) {
             penultimateStep = lastStep;
             lastStep = env.step(action, sub);
-            if (i >= rewards.length) {
-                System.out.println();
-            }
             rewards[i] = lastStep.reward();
             if (lastStep.done()) break;
         }
